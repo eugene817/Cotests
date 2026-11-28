@@ -6,10 +6,13 @@ import (
 	"net/url"
 	"strings"
 
+	"cotests/internal/account"
 	"cotests/internal/artifact"
 	"cotests/internal/content"
 	"cotests/internal/db"
 	"cotests/internal/importer"
+	"cotests/internal/judge"
+	"cotests/internal/submission"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -24,6 +27,9 @@ type Config struct {
 	MaxStorageBytes  int64
 	MaxImportBytes   int64
 	MaxImportFiles   int
+	MaxSourceBytes   int64
+	MaxOwnerBytes    int64
+	MaxSubmissions   int
 }
 
 func NewRouter(database *gorm.DB, staticHandler http.Handler, tpl Template, config Config) chi.Router {
@@ -39,11 +45,20 @@ func NewRouter(database *gorm.DB, staticHandler http.Handler, tpl Template, conf
 	if config.MaxStorageBytes <= 0 {
 		config.MaxStorageBytes = 1 << 30
 	}
+	if config.MaxSourceBytes <= 0 {
+		config.MaxSourceBytes = 1 << 20
+	}
+	if config.MaxOwnerBytes <= 0 {
+		config.MaxOwnerBytes = 256 << 20
+	}
+	if config.MaxSubmissions <= 0 {
+		config.MaxSubmissions = 10000
+	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		panic(err)
 	}
-	service := &content.Service{DB: database, Store: artifact.Store{Root: config.ArtifactDir, MaxBytes: config.MaxArtifactBytes, MaxTotalBytes: config.MaxStorageBytes}, ImportLimits: importer.Limits{MaxBytes: config.MaxImportBytes, MaxFiles: config.MaxImportFiles}}
+	service := &content.Service{DB: database, Store: artifact.Store{Root: config.ArtifactDir, MaxBytes: config.MaxArtifactBytes, MaxTotalBytes: config.MaxStorageBytes, MaxOwnerBytes: config.MaxOwnerBytes}, ImportLimits: importer.Limits{MaxBytes: config.MaxImportBytes, MaxFiles: config.MaxImportFiles}}
 	h := &Handler{
 		DB:            database,
 		Tpl:           tpl,
@@ -67,7 +82,10 @@ func NewRouter(database *gorm.DB, staticHandler http.Handler, tpl Template, conf
 		http.StripPrefix("/static/", staticHandler).ServeHTTP(w, r)
 	}))
 	r.Get("/live", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
-	r.Route("/api/v1", (&apiHandler{service: service, pages: h}).routes)
+	r.Route("/api/v1", (&apiHandler{service: service, pages: h,
+		accounts:    &account.Service{DB: database},
+		submissions: &submission.Service{Content: service, Judge: judge.Noop{}, MaxSourceBytes: config.MaxSourceBytes, MaxSubmissions: config.MaxSubmissions},
+	}).routes)
 
 	r.Get("/health", h.Health)
 	r.Get("/", h.Home)

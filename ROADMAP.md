@@ -8,48 +8,51 @@ delivery and bounded ZIP preview/commit. SQLite and PostgreSQL 17 race tests pas
 including local PostgreSQL checks through OrbStack. Browser workflows remain
 partial; see [FRONTEND_TODO.md](FRONTEND_TODO.md).
 
-**MR 2 / B5–B8 is next.** Its goal is a web MVP for authoring and collecting
-submissions with an explicitly unavailable judge. The implemented API is in
+**MR 2 / B5–B8 backend is implemented.** It collects immutable submissions,
+manages account/session lifecycle, questions, archives, quotas and audit. Judging
+is explicitly unavailable. Backend upgrade/restore checks are in [RELEASE.md](RELEASE.md).
+The browser MVP gate below remains open; see [FRONTEND_TODO.md](FRONTEND_TODO.md).
+The implemented API is in
 [HTTP_API.md](HTTP_API.md); setup and architecture are in [README.md](README.md).
 
-## MR 2 — Remaining backend
+## MR 2 — Backend delivery
 
 ### B5 — Saved submissions (C09–C12)
 
-- [ ] Persist immutable source, author, assignment, revision, language and timestamp.
-- [ ] Accept bounded source paste/upload after membership and schedule checks.
-- [ ] Enforce quotas and transactional file/metadata persistence.
-- [ ] Persist idempotency keys: identical retries return the same submission;
+- [x] Persist immutable source, author, assignment, revision, language and timestamp.
+- [x] Accept bounded source paste/upload after membership and schedule checks.
+- [x] Enforce quotas and transactional file/metadata persistence.
+- [x] Persist idempotency keys: identical retries return the same submission;
       conflicting reuse fails, including parallel requests.
-- [ ] Inject Noop after saving; preserve source on `ErrUnavailable`.
-- [ ] Provide paginated own history/source/download and authorized organizer inspection.
-- [ ] Keep verdict, score, runtime and memory absent; expose unavailable ranking/rejudge states.
+- [x] Inject Noop after saving; preserve source on `ErrUnavailable`.
+- [x] Provide paginated own history/source/download and authorized organizer inspection.
+- [x] Keep verdict, score, runtime and memory absent; expose unavailable ranking/rejudge states.
 
 ### B6 — Account lifecycle (C13)
 
-- [ ] Profile editing with explicit field limits and authorized user lookup for membership UI.
-- [ ] Password change requires current password, rotates the current session and revokes others.
-- [ ] Own session listing/revocation and account disabling with immediate session revocation.
-- [ ] Operator recovery using short-lived, hashed, single-use tokens and generic responses.
-- [ ] Verify authentication abuse limits and disabled-account behavior.
+- [x] Profile editing with explicit field limits and authorized user lookup for membership UI.
+- [x] Password change requires current password, rotates the current session and revokes others.
+- [x] Own session listing/revocation and account disabling with immediate session revocation.
+- [x] Operator recovery using short-lived, hashed, single-use tokens and generic responses.
+- [x] Verify authentication abuse limits and disabled-account behavior.
 - [ ] Require ownership verification before email changes if email recovery is introduced.
 
 ### B7 — Administration and questions (C13–C14)
 
-- [ ] Private/public contest questions, optional problem reference and organizer replies.
-- [ ] Explicit audience checks and deliberate publication of private questions.
-- [ ] Administrative submission/content/membership operations and quotas.
-- [ ] Audit actor/action/target for role changes, publication, imports and account operations.
-- [ ] Archive referenced contests/content; prohibit deletion that destroys submission history.
+- [x] Private/public contest questions, optional problem reference and organizer replies.
+- [x] Explicit audience checks and deliberate publication of private questions.
+- [x] Administrative submission/content/membership operations and quotas.
+- [x] Audit actor/action/target for role changes, publication, imports and account operations.
+- [x] Archive referenced contests/content; prohibit deletion that destroys submission history.
 
 ### B8 — Release rehearsal (C15)
 
-- [ ] Rehearse fresh installation and existing-data upgrades on supported databases.
-- [ ] Restore a consistent DB snapshot and every referenced artifact onto a clean instance.
-- [ ] Verify retained statements, tests, metadata and saved sources after restart/restore.
-- [ ] Exercise parallel submissions, retries, bounded uploads, quota failures and interrupted saves.
-- [ ] Verify readiness/configuration, deployment instructions and dependency review.
-- [ ] Record bounded storage-workload latency and storage use; no judge throughput claims.
+- [x] Rehearse fresh installation and existing-data upgrades on supported databases.
+- [x] Restore a consistent DB snapshot and every referenced artifact onto a clean instance.
+- [x] Verify retained statements, tests, metadata and saved sources after restart/restore.
+- [x] Exercise parallel submissions, retries, bounded uploads, quota failures and interrupted saves.
+- [x] Verify readiness/configuration, deployment instructions and dependency review.
+- [x] Record bounded storage-workload latency and storage use; no judge throughput claims.
 
 **Web MVP gate:** organizers prepare a contest with two series and at least three
 tasks, manual and imported tests. Participants read released content, save source

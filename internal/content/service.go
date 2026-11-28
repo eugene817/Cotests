@@ -40,7 +40,7 @@ func (s *Service) now() time.Time {
 }
 func (s *Service) database(ctx context.Context) *gorm.DB { return s.DB.WithContext(ctx) }
 func requireUser(user *db.User) error {
-	if user == nil {
+	if user == nil || user.DisabledAt != nil {
 		return ErrUnauthorized
 	}
 	return nil
@@ -49,6 +49,9 @@ func admin(user *db.User) bool { return user != nil && user.Role == db.RoleAdmin
 
 func (s *Service) ManageContest(ctx context.Context, actor *db.User, id uint) error {
 	if err := requireUser(actor); err != nil {
+		return err
+	}
+	if _, err := db.ActiveUser(s.database(ctx), actor.ID); err != nil {
 		return err
 	}
 	var contest db.Contest
@@ -72,6 +75,9 @@ func (s *Service) ManageProblem(ctx context.Context, actor *db.User, id uint) (*
 	if err := requireUser(actor); err != nil {
 		return nil, err
 	}
+	if _, err := db.ActiveUser(s.database(ctx), actor.ID); err != nil {
+		return nil, err
+	}
 	problem, err := db.GetProblem(s.database(ctx), id)
 	if err != nil {
 		return nil, err
@@ -93,6 +99,9 @@ func (s *Service) Revision(ctx context.Context, actor *db.User, id uint) (*db.Pr
 
 func (s *Service) CanAuthor(ctx context.Context, actor *db.User) error {
 	if err := requireUser(actor); err != nil {
+		return err
+	}
+	if _, err := db.ActiveUser(s.database(ctx), actor.ID); err != nil {
 		return err
 	}
 	if admin(actor) {
@@ -123,7 +132,15 @@ func (s *Service) setMember(ctx context.Context, actor *db.User, contestID, user
 	if role != "organizer" && role != "participant" && !remove {
 		return invalid("invalid membership role")
 	}
-	return s.database(ctx).Transaction(func(tx *gorm.DB) error {
+	return db.Write(s.database(db.WithActor(ctx, actor.ID)), func(tx *gorm.DB) error {
+		local := *s
+		local.DB = tx
+		if err := local.ManageContest(ctx, actor, contestID); err != nil {
+			return err
+		}
+		if err := db.EditableContest(tx, contestID); err != nil {
+			return err
+		}
 		// Serialize grants and revocations, including organizer demotion.
 		if err := tx.Model(&db.Contest{}).Where("id = ?", contestID).UpdateColumn("id", contestID).Error; err != nil {
 			return err
@@ -141,10 +158,16 @@ func (s *Service) setMember(ctx context.Context, actor *db.User, contestID, user
 			return err
 		}
 		if remove {
-			return tx.Where("contest_id = ? AND user_id = ?", contestID, userID).Delete(&db.ContestMembership{}).Error
+			if err := tx.Where("contest_id = ? AND user_id = ?", contestID, userID).Delete(&db.ContestMembership{}).Error; err != nil {
+				return err
+			}
+			return db.Audit(tx, "membership.remove", fmt.Sprintf("contest/%d/member", contestID), userID)
 		}
 		member := db.ContestMembership{ContestID: contestID, UserID: userID, Role: role}
-		return tx.Omit("Contest", "User").Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "contest_id"}, {Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"role"})}).Create(&member).Error
+		if err := tx.Omit("Contest", "User").Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "contest_id"}, {Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"role"})}).Create(&member).Error; err != nil {
+			return err
+		}
+		return db.Audit(tx, "membership.set."+role, fmt.Sprintf("contest/%d/member", contestID), userID)
 	})
 }
 
@@ -160,14 +183,17 @@ func (s *Service) Series(ctx context.Context, actor *db.User, id uint) (*db.Seri
 }
 
 func (s *Service) SaveSeries(ctx context.Context, actor *db.User, series *db.Series) error {
-	if err := s.ManageContest(ctx, actor, series.ContestID); err != nil {
-		return err
-	}
-	database := s.database(ctx)
-	if series.ID == 0 {
-		return db.CreateSeries(database, series)
-	}
-	return db.UpdateSeries(database, series)
+	return db.Write(s.database(ctx), func(tx *gorm.DB) error {
+		local := *s
+		local.DB = tx
+		if err := local.ManageContest(ctx, actor, series.ContestID); err != nil {
+			return err
+		}
+		if series.ID == 0 {
+			return db.CreateSeries(tx, series)
+		}
+		return db.UpdateSeries(tx, series)
+	})
 }
 
 func (s *Service) CanReadSeries(ctx context.Context, actor *db.User, series *db.Series) error {
@@ -230,7 +256,7 @@ func (s *Service) CanSubmit(ctx context.Context, actor *db.User, seriesID uint) 
 	if err != nil {
 		return err
 	}
-	if contest.Visibility != db.ContestPublished {
+	if contest.Visibility != db.ContestPublished || contest.ArchivedAt != nil {
 		return ErrForbidden
 	}
 	now := s.now()
@@ -243,7 +269,19 @@ func (s *Service) CanSubmit(ctx context.Context, actor *db.User, seriesID uint) 
 }
 
 func (s *Service) Assign(ctx context.Context, actor *db.User, assignment *db.SeriesProblem) error {
-	if _, err := s.Series(ctx, actor, assignment.SeriesID); err != nil {
+	return db.Write(s.database(ctx), func(tx *gorm.DB) error {
+		local := *s
+		local.DB = tx
+		return local.assign(ctx, actor, assignment)
+	})
+}
+
+func (s *Service) assign(ctx context.Context, actor *db.User, assignment *db.SeriesProblem) error {
+	series, err := s.Series(ctx, actor, assignment.SeriesID)
+	if err != nil {
+		return err
+	}
+	if err := db.EditableContest(s.database(ctx), series.ContestID); err != nil {
 		return err
 	}
 	revision, err := s.Revision(ctx, actor, assignment.PublishedRevisionID)
@@ -252,6 +290,13 @@ func (s *Service) Assign(ctx context.Context, actor *db.User, assignment *db.Ser
 	}
 	if revision.State != db.RevisionPublished {
 		return ErrConflict
+	}
+	problem, err := db.GetProblem(s.database(ctx), revision.ProblemID)
+	if err != nil {
+		return err
+	}
+	if problem.ArchivedAt != nil {
+		return db.ErrArchived
 	}
 	assignment.ProblemID = revision.ProblemID
 	assignment.Code = strings.TrimSpace(assignment.Code)
@@ -278,7 +323,18 @@ func (s *Service) ReorderProblems(ctx context.Context, actor *db.User, seriesID 
 // reorder requires the complete set and uses a disjoint positive range, retaining
 // non-negative check constraints and uniqueness on both supported databases.
 func (s *Service) reorder(ctx context.Context, parent uint, ids []uint, model, parentModel any, column string) error {
-	return s.database(ctx).Transaction(func(tx *gorm.DB) error {
+	return db.Write(s.database(ctx), func(tx *gorm.DB) error {
+		contestID := parent
+		if column == "series_id" {
+			series, err := db.GetSeries(tx, parent)
+			if err != nil {
+				return err
+			}
+			contestID = series.ContestID
+		}
+		if err := db.EditableContest(tx, contestID); err != nil {
+			return err
+		}
 		if err := tx.Model(parentModel).Where("id = ?", parent).UpdateColumn("id", parent).Error; err != nil {
 			return err
 		}

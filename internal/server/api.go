@@ -12,16 +12,21 @@ import (
 	"strings"
 	"time"
 
+	"cotests/internal/account"
 	"cotests/internal/artifact"
 	"cotests/internal/content"
 	"cotests/internal/db"
+	"cotests/internal/judge"
+	"cotests/internal/submission"
 	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
 type apiHandler struct {
-	service *content.Service
-	pages   *Handler
+	service     *content.Service
+	pages       *Handler
+	accounts    *account.Service
+	submissions *submission.Service
 }
 type apiOperation func(http.ResponseWriter, *http.Request) (any, error)
 
@@ -45,12 +50,14 @@ func apiError(w http.ResponseWriter, err error) {
 		status, code, message = 403, "forbidden", "Access denied"
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		status, code, message = 404, "not_found", "Resource not found"
-	case errors.Is(err, content.ErrConflict), errors.Is(err, db.ErrNotDraft), errors.Is(err, artifact.ErrQuota), db.IsDuplicateError(err):
+	case errors.Is(err, content.ErrConflict), errors.Is(err, db.ErrNotDraft), errors.Is(err, db.ErrArchived), db.IsReferenceError(err), errors.Is(err, artifact.ErrQuota), db.IsDuplicateError(err):
 		status, code, message = 409, "conflict", "Request conflicts with current state"
 	case errors.As(err, &validation):
 		status, code, message = 400, "validation", validation.Error()
 	case errors.As(err, &tooLarge), errors.Is(err, artifact.ErrTooLarge):
 		status, code, message = 413, "too_large", "Request exceeds size limit"
+	case errors.Is(err, judge.ErrUnavailable):
+		status, code, message = 503, "unavailable", "Judging and rankings are unavailable"
 	default:
 		log.Printf("content API: %v", err)
 	}
@@ -93,20 +100,28 @@ func decodeJSON(r *http.Request, value any) error {
 }
 
 func pagination(r *http.Request, database *gorm.DB) (*gorm.DB, error) {
+	limit, offset, err := pageBounds(r)
+	if err != nil {
+		return nil, err
+	}
+	return database.Limit(limit).Offset(offset), nil
+}
+
+func pageBounds(r *http.Request) (int, int, error) {
 	limit, offset := 50, 0
 	for key, dest := range map[string]*int{"limit": &limit, "offset": &offset} {
 		if raw := r.URL.Query().Get(key); raw != "" {
 			value, err := strconv.Atoi(raw)
 			if err != nil || value < 0 {
-				return nil, content.ValidationError{Message: "Invalid pagination"}
+				return 0, 0, content.ValidationError{Message: "Invalid pagination"}
 			}
 			*dest = value
 		}
 	}
 	if limit < 1 || limit > 100 {
-		return nil, content.ValidationError{Message: "limit must be between 1 and 100"}
+		return 0, 0, content.ValidationError{Message: "limit must be between 1 and 100"}
 	}
-	return database.Limit(limit).Offset(offset), nil
+	return limit, offset, nil
 }
 
 func apiList[T any](r *http.Request, query *gorm.DB, order string) (any, error) {
@@ -120,6 +135,7 @@ func apiList[T any](r *http.Request, query *gorm.DB, order string) (any, error) 
 }
 
 func (a *apiHandler) routes(r chi.Router) {
+	a.mr2Routes(r)
 	r.Get("/csrf", endpoint(func(w http.ResponseWriter, r *http.Request) (any, error) {
 		data := a.pages.withCSRFToken(w, r, PageData{})
 		return map[string]string{"csrf_token": data.CSRFToken}, nil
@@ -407,21 +423,30 @@ func (a *apiHandler) unassign(w http.ResponseWriter, r *http.Request) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.service.Series(r.Context(), UserFromContext(r.Context()), id); err != nil {
+	series, err := a.service.Series(r.Context(), UserFromContext(r.Context()), id)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.EditableContest(a.database(r), series.ContestID); err != nil {
 		return nil, err
 	}
 	aid, err := routeID(r, "assignmentID")
 	if err != nil {
 		return nil, err
 	}
-	result := a.database(r).Where("id = ? AND series_id = ?", aid, id).Delete(&db.SeriesProblem{})
-	if result.Error != nil {
-		return nil, result.Error
-	}
-	if result.RowsAffected == 0 {
-		return nil, gorm.ErrRecordNotFound
-	}
-	return nil, nil
+	return nil, db.Write(a.database(r), func(tx *gorm.DB) error {
+		if err := db.EditableContest(tx, series.ContestID); err != nil {
+			return err
+		}
+		result := tx.Where("id = ? AND series_id = ?", aid, id).Delete(&db.SeriesProblem{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		return nil
+	})
 }
 
 func (a *apiHandler) problems(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -481,6 +506,9 @@ func (a *apiHandler) updateProblem(w http.ResponseWriter, r *http.Request) (any,
 	if err != nil {
 		return nil, err
 	}
+	if item.ArchivedAt != nil {
+		return nil, db.ErrArchived
+	}
 	var input struct {
 		Title string `json:"title"`
 		Code  string `json:"code"`
@@ -493,7 +521,16 @@ func (a *apiHandler) updateProblem(w http.ResponseWriter, r *http.Request) (any,
 	if input.Title == "" || input.Code == "" || len(input.Title) > 300 || len(input.Code) > 64 {
 		return nil, content.ValidationError{Message: "Invalid title or code"}
 	}
-	err = a.database(r).Model(item).Updates(map[string]any{"title": input.Title, "code": input.Code}).Error
+	err = db.Write(a.database(r), func(tx *gorm.DB) error {
+		fresh, err := db.GetProblem(tx, item.ID)
+		if err != nil {
+			return err
+		}
+		if fresh.ArchivedAt != nil {
+			return db.ErrArchived
+		}
+		return tx.Model(item).Updates(map[string]any{"title": input.Title, "code": input.Code}).Error
+	})
 	item.Title = input.Title
 	item.Code = input.Code
 	return item, err

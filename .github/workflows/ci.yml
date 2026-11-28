@@ -46,6 +46,8 @@ jobs:
         run: go vet ./...
 
       - name: Test with race detector
+        env:
+          COTESTS_PG_TOOLS_CONTAINER: ${{ job.services.postgres.id }}
         run: go test -race ./...
 
       - name: Build

@@ -12,10 +12,13 @@ schedules. The content backend provides revisioned authoring, private tests,
 PDF delivery, task assignments, participant statement/sample access and bounded
 ZIP preview/commit through `/api/v1`. See [HTTP_API.md](HTTP_API.md) for contracts;
 the corresponding frontend screens remain a separate workstream.
+MR 2 adds immutable source collection and history, profile/session/recovery
+operations, private/public questions, archives, administrative quotas and audit.
 The judge has only an interface
 and a no-op implementation that returns “unavailable”; it executes nothing and
 produces no results. The engine will be designed with the professor.
-Submission persistence, rankings, and quizzes are planned.
+Actual judging, rankings and quizzes remain deferred; saved sources are explicitly
+reported as **Saved — not judged**.
 
 ## Quick start
 
@@ -44,6 +47,10 @@ directory; deploy one web process per directory. Admins can invoke
 `:3000`. `PUBLIC_URL`, when set, must be an `http` or `https` origin and makes
 cookies secure automatically for an HTTPS origin. Set `DATABASE_URL` to a
 PostgreSQL DSN to use PostgreSQL instead of local SQLite.
+
+Source, owner-storage and submission-count limits use `MAX_SOURCE_BYTES`,
+`MAX_OWNER_BYTES` and `MAX_SUBMISSIONS`. Operator recovery and consistent backup/
+restore instructions are in [RELEASE.md](RELEASE.md).
 
 ```bash
 DATABASE_URL="postgres://user:pass@localhost:5432/cotests" SECURE_COOKIES=true ./cotests
@@ -78,7 +85,7 @@ COTESTS_TEST_POSTGRES_DSN="postgres://user:pass@localhost:5432/cotests_test" go 
 
 ## Stack
 
-- **Go** 1.25+ — backend and single-binary packaging
+- **Go** 1.26.10+ — backend and single-binary packaging
 - **chi** — HTTP router
 - **HTMX** — frontend interactivity
 - **GORM** — ORM and query layer
@@ -105,14 +112,17 @@ Visual design follows *The Digital Atelier* system. Tokens are defined in `stati
 
 ## Code structure and access rules
 
-- `main.go`: configuration, dependency wiring, embedded UI and admin CLI.
+- `main.go`: entry point; `internal/app` wires configuration, services and CLI.
 - `internal/server`: HTML/HTMX and JSON handlers, sessions and request middleware.
 - `internal/content`: scoped permissions, schedules and file/import transactions.
+- `internal/submission`: immutable source collection, retry admission and history access.
+- `internal/account`: profile/session lifecycle and operator-assisted recovery.
+- `internal/maintenance`: restored artifact integrity/inventory checks.
 - `internal/db`: GORM models, queries and ordered, immutable migrations.
 - `internal/artifact` / `internal/importer`: private files and bounded test ZIPs.
 - `internal/auth`, `internal/config`, `internal/judge`: credentials, runtime
   configuration and the provisional judge interface/Noop.
-- `static`: embedded templates and assets; only CSS/JS are publicly served.
+- `static/assets.go`: embedded templates and assets; only CSS/JS are publicly served.
 
 Admins manage all contests and grant organizer roles. Organizers manage assigned
 contests and their own problem libraries; participants read released content in
@@ -121,8 +131,8 @@ File downloads repeat the same resource checks. Statement release is separate
 from submission eligibility; submission windows use UTC half-open intervals.
 
 Published revisions and file bytes are immutable. Editing creates a new draft;
-assignments pin a published revision. Future submissions must retain that revision
-and ownership, and prevent destructive cascades. Add schema changes as new
+assignments and saved submissions pin a published revision. Restrictive foreign
+keys preserve source and history across content administration. Add schema changes as new
 migrations, preserving existing data. Backups must include both DB and artifacts.
 
 ## Project documents
@@ -130,3 +140,4 @@ migrations, preserving existing data. Backups must include both DB and artifacts
 - [ROADMAP.md](ROADMAP.md): remaining backend work, release checks and legacy/judge scope.
 - [HTTP_API.md](HTTP_API.md): implemented routes, payloads, permissions and limits.
 - [FRONTEND_TODO.md](FRONTEND_TODO.md): UI backlog and browser walkthrough checklist.
+- [RELEASE.md](RELEASE.md): MR2 configuration, operator recovery, backup/restore and verification.

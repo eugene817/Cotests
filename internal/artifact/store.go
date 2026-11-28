@@ -22,6 +22,7 @@ type Store struct {
 	Root          string
 	MaxBytes      int64
 	MaxTotalBytes int64
+	MaxOwnerBytes int64
 }
 
 var storageMu sync.Mutex
@@ -62,6 +63,26 @@ func (s Store) Save(database *gorm.DB, ownerID uint, filename, contentType strin
 	}
 	if written > s.MaxBytes {
 		return nil, ErrTooLarge
+	}
+	var owner db.User
+	if err := database.First(&owner, ownerID).Error; err != nil {
+		return nil, err
+	}
+	if owner.DisabledAt != nil {
+		return nil, fmt.Errorf("account is disabled")
+	}
+	ownerLimit := s.MaxOwnerBytes
+	if owner.StorageLimitBytes != nil {
+		ownerLimit = *owner.StorageLimitBytes
+	}
+	if owner.StorageLimitBytes != nil || ownerLimit > 0 {
+		var used int64
+		if err := database.Model(&db.Artifact{}).Where("owner_id = ?", ownerID).Select("COALESCE(SUM(size_bytes), 0)").Scan(&used).Error; err != nil {
+			return nil, err
+		}
+		if written > ownerLimit-used {
+			return nil, ErrQuota
+		}
 	}
 	if s.MaxTotalBytes > 0 {
 		entries, err := os.ReadDir(s.Root)

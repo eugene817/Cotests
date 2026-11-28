@@ -14,9 +14,12 @@ import (
 	"syscall"
 	"time"
 
+	"cotests/internal/account"
+	"cotests/internal/artifact"
 	"cotests/internal/auth"
 	"cotests/internal/config"
 	"cotests/internal/db"
+	"cotests/internal/maintenance"
 	"cotests/internal/server"
 	"cotests/static"
 
@@ -66,6 +69,9 @@ func Main() {
 		MaxStorageBytes:  runtime.MaxStorageBytes,
 		MaxImportBytes:   runtime.MaxImportBytes,
 		MaxImportFiles:   runtime.MaxImportFiles,
+		MaxSourceBytes:   runtime.MaxSourceBytes,
+		MaxOwnerBytes:    runtime.MaxOwnerBytes,
+		MaxSubmissions:   runtime.MaxSubmissions,
 	})
 	httpServer := &http.Server{Addr: runtime.ListenAddress, Handler: r, ReadHeaderTimeout: 5 * time.Second}
 
@@ -118,14 +124,46 @@ func OpenDatabase(dsn string) (*gorm.DB, func(), error) {
 
 // RunCommand executes an operator command using the supplied password prompt.
 func RunCommand(args []string, dsn string, prompt passwordPrompt, output io.Writer) error {
-	if len(args) < 2 || args[0] != "admin" || args[1] != "create" {
-		return errors.New("usage: cotests admin create --email admin@example.com [--name \"Administrator\"]")
+	if len(args) < 2 || args[0] != "admin" || (args[1] != "create" && args[1] != "recover" && args[1] != "verify-data") {
+		return errors.New("usage: cotests admin create|recover|verify-data [options]")
 	}
 	database, closeDatabase, err := OpenDatabase(dsn)
 	if err != nil {
 		return err
 	}
 	defer closeDatabase()
+	if args[1] == "verify-data" {
+		flags := flag.NewFlagSet("admin verify-data", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		root := flags.String("artifacts", "", "artifact directory from the backup")
+		if err := flags.Parse(args[2:]); err != nil || flags.NArg() != 0 || *root == "" {
+			return errors.New("usage: cotests admin verify-data --artifacts /path/to/artifacts")
+		}
+		report, err := maintenance.Verify(context.Background(), database, artifact.Store{Root: *root})
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(output, "Verified %d artifacts (%d bytes), %d submissions, %d revisions, %d tests.\n", report.Artifacts, report.Bytes, report.Submissions, report.Revisions, report.Tests)
+		return nil
+	}
+
+	if args[1] == "recover" {
+		flags := flag.NewFlagSet("admin recover", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		email := flags.String("email", "", "account email")
+		if err := flags.Parse(args[2:]); err != nil || flags.NArg() != 0 || *email == "" {
+			return errors.New("usage: cotests admin recover --email user@example.com")
+		}
+		token, err := (&account.Service{DB: database}).IssueRecovery(context.Background(), *email)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(output, "Recovery request processed. Eligible tokens expire in 15 minutes.")
+		if token != "" {
+			fmt.Fprintln(output, token)
+		}
+		return nil
+	}
 
 	return RunAdminCreate(args[2:], database, prompt, output)
 }
@@ -159,7 +197,15 @@ func RunAdminCreate(args []string, database *gorm.DB, prompt passwordPrompt, out
 		return err
 	}
 
-	user, err := db.CreateAdmin(database, email, password, *nameFlag)
+	var user *db.User
+	err = db.Write(database, func(tx *gorm.DB) error {
+		var err error
+		user, err = db.CreateAdmin(tx, email, password, *nameFlag)
+		if err != nil {
+			return err
+		}
+		return db.Audit(tx, "account.admin.create", "user", user.ID)
+	})
 	if err != nil {
 		if db.IsDuplicateError(err) {
 			return fmt.Errorf("an account already exists for %s", email)

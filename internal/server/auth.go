@@ -39,7 +39,7 @@ func (p CookieSessionProvider) GetUser(r *http.Request) *db.User {
 	if err != nil {
 		return nil
 	}
-	if time.Now().After(session.ExpiresAt) {
+	if !time.Now().Before(session.ExpiresAt) {
 		if err := db.DeleteSession(database, session.ID); err != nil {
 			return nil
 		}
@@ -47,7 +47,7 @@ func (p CookieSessionProvider) GetUser(r *http.Request) *db.User {
 	}
 
 	var user db.User
-	if err := database.First(&user, session.UserID).Error; err != nil {
+	if err := database.Where("disabled_at IS NULL").First(&user, session.UserID).Error; err != nil {
 		return nil
 	}
 	return &user
@@ -61,7 +61,11 @@ func AuthMiddleware(provider IdentityProvider) func(http.Handler) http.Handler {
 				return
 			}
 			user := provider.GetUser(r)
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userContextKey, user)))
+			ctx := context.WithValue(r.Context(), userContextKey, user)
+			if user != nil {
+				ctx = db.WithActor(ctx, user.ID)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

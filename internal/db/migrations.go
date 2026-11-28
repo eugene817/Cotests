@@ -30,6 +30,7 @@ var migrations = []migration{
 	{version: 5, apply: createContentSchema},
 	{version: 6, apply: createAccessSchema},
 	{version: 7, apply: scopeAssignmentCodes},
+	{version: 8, apply: createMR2Schema},
 }
 
 // Older content schemas made display codes globally unique. Codes belong to a

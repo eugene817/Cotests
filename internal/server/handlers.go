@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -152,13 +153,33 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		h.renderAuthError(w, r, "login", "Invalid email or password", http.StatusUnauthorized)
 		return
 	}
-	if !user.CheckPassword(password) {
+	if user.DisabledAt != nil || !user.CheckPassword(password) {
 		h.renderAuthError(w, r, "login", "Invalid email or password", http.StatusUnauthorized)
 		return
 	}
 
-	_, token, err := db.CreateSession(h.DB.WithContext(r.Context()), user.ID)
+	var token string
+	err = db.Write(h.DB.WithContext(r.Context()), func(tx *gorm.DB) error {
+		fresh, err := db.ActiveUser(tx, user.ID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return content.ErrUnauthorized
+		}
+		if err != nil {
+			return err
+		}
+		// Password verification happened outside the write lock. A concurrent
+		// password change must not permit a session from the previous credential.
+		if fresh.PasswordHash != user.PasswordHash {
+			return content.ErrUnauthorized
+		}
+		_, token, err = db.CreateSession(tx, user.ID)
+		return err
+	})
 	if err != nil {
+		if errors.Is(err, content.ErrUnauthorized) {
+			h.renderAuthError(w, r, "login", "Invalid email or password", http.StatusUnauthorized)
+			return
+		}
 		log.Printf("session create: %v", err)
 		h.renderAuthError(w, r, "login", "Login failed. Please try again.", http.StatusInternalServerError)
 		return

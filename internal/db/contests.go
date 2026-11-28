@@ -10,7 +10,12 @@ func CreateContest(database *gorm.DB, contest *Contest) error {
 	if err := validateContest(contest); err != nil {
 		return err
 	}
-	return database.Create(contest).Error
+	return Write(database, func(tx *gorm.DB) error {
+		if err := tx.Create(contest).Error; err != nil {
+			return err
+		}
+		return Audit(tx, "contest.create", "contest", contest.ID)
+	})
 }
 
 func ListContests(database *gorm.DB) ([]Contest, error) {
@@ -56,31 +61,41 @@ func UpdateContest(database *gorm.DB, contest *Contest) error {
 	if err := validateContest(contest); err != nil {
 		return err
 	}
-	result := database.Model(&Contest{}).Where("id = ?", contest.ID).Updates(map[string]any{
-		"title":       contest.Title,
-		"description": contest.Description,
-		"visibility":  contest.Visibility,
-		"start_at":    contest.StartAt,
-		"end_at":      contest.EndAt,
+	return Write(database, func(tx *gorm.DB) error {
+		if err := EditableContest(tx, contest.ID); err != nil {
+			return err
+		}
+		result := tx.Model(&Contest{}).Where("id = ?", contest.ID).Updates(map[string]any{
+			"title":       contest.Title,
+			"description": contest.Description,
+			"visibility":  contest.Visibility,
+			"start_at":    contest.StartAt,
+			"end_at":      contest.EndAt,
+		})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		return Audit(tx, "contest.update."+contest.Visibility, "contest", contest.ID)
 	})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
 }
 
 func DeleteContest(database *gorm.DB, contestID uint) error {
-	result := database.Delete(&Contest{}, contestID)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
+	return Write(database, func(tx *gorm.DB) error {
+		if err := EditableContest(tx, contestID); err != nil {
+			return err
+		}
+		result := tx.Delete(&Contest{}, contestID)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		return nil
+	})
 }
 
 func validateContest(contest *Contest) error {
@@ -108,6 +123,9 @@ func CreateSeries(database *gorm.DB, series *Series) error {
 	if err := validateSeries(series); err != nil {
 		return err
 	}
+	if err := EditableContest(database, series.ContestID); err != nil {
+		return err
+	}
 	return database.Omit("Contest").Create(series).Error
 }
 
@@ -132,6 +150,9 @@ func UpdateSeries(database *gorm.DB, series *Series) error {
 		return gorm.ErrRecordNotFound
 	}
 	if err := validateSeries(series); err != nil {
+		return err
+	}
+	if err := EditableContest(database, series.ContestID); err != nil {
 		return err
 	}
 	result := database.Model(&Series{}).Where("id = ? AND contest_id = ?", series.ID, series.ContestID).Updates(map[string]any{
@@ -168,12 +189,21 @@ func validateSeries(series *Series) error {
 }
 
 func DeleteSeries(database *gorm.DB, seriesID uint) error {
-	result := database.Delete(&Series{}, seriesID)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
+	return Write(database, func(tx *gorm.DB) error {
+		series, err := GetSeries(tx, seriesID)
+		if err != nil {
+			return err
+		}
+		if err := EditableContest(tx, series.ContestID); err != nil {
+			return err
+		}
+		result := tx.Delete(&Series{}, seriesID)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		return nil
+	})
 }

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Track frontend work remaining after backend MR 1 (B0–B4).
+Track frontend work remaining after backend MR 1 and MR 2 (B0–B8).
 
 This is a working backlog, not a final visual specification. A full application
 walkthrough and UX review are still pending. Refine this list after reviewing
@@ -18,7 +18,10 @@ Backend status and remaining scope: [ROADMAP.md](ROADMAP.md).
 - Backend MR 1 adds scoped memberships, schedules, revisioned content,
   assignments, protected files, and ZIP preview/commit.
 - Frontend coverage of these operations is incomplete.
-- Submission collection and history require backend MR 2 (B5–B8).
+- Backend MR 2 provides submissions/history/source downloads, account/session
+  lifecycle, questions/replies/publication, archives, quota controls and audit.
+- MR 2 browser integration remains frontend technical debt; none of the backend
+  completion checkboxes substitutes for browser verification.
 - Judging is unavailable; language/checker identifiers are metadata only.
 
 ## Implementation Guidelines
@@ -94,11 +97,12 @@ Backend status and remaining scope: [ROADMAP.md](ROADMAP.md).
 - [ ] Allow platform administrators to manage organizer membership.
 - [ ] Distinguish platform administration from scoped organizer permissions.
 
-### Backend Dependency
+### User Lookup Integration
 
-Membership operations currently use user IDs. A friendly user picker requires
-an authorized user lookup/search contract. Confirm this before implementing
-membership forms; do not expose the full account directory to participants.
+- [ ] Connect the member picker to `GET /api/v1/users?search=...` (3..200 bytes,
+      literal email/name match, pagination; organizers/admins only).
+- [ ] Display only returned ID/name/email; handle empty results and disabled users
+      disappearing from lookup. Participants cannot browse the account directory.
 
 ## P2 — Shared Request and UI States
 
@@ -113,16 +117,75 @@ membership forms; do not expose the full account directory to participants.
 - [ ] Add pagination controls to backed lists.
 - [ ] Ensure authorized downloads handle lost access gracefully.
 
-## Later — Requires Backend MR 2
+## P1 — Source Collection (MR 2 Integration)
 
-- [ ] Source paste/upload and language selection.
-- [ ] Submission confirmation and own submission history.
-- [ ] Source viewing/downloading and authorized organizer inspection.
-- [ ] Explicit “Saved — not judged” status.
-- [ ] Unavailable ranking and rejudge states.
-- [ ] Profile, password, session, recovery, and account-disable flows.
-- [ ] Private/public questions and organizer replies.
-- [ ] Relevant quota, audit, and archive administration views.
+- [ ] Add paste/file modes to the participant task page, one source per submission.
+- [ ] Read the language choices from the pinned revision's JSON-string metadata;
+      an empty list allows a trimmed 1..100-byte identifier, not an installed-compiler promise.
+- [ ] Submit JSON `language, source` or one multipart `file` with `?language=...`
+      to `POST /api/v1/assignments/{id}/submissions`; include CSRF and Idempotency-Key.
+- [ ] Keep one retry key for the same pending assignment/language/source bytes.
+      Preserve it across network uncertainty; generate a new key for a new attempt.
+- [ ] Preserve editor/file state on errors. Do not silently resubmit edited content
+      with an old key; explain 409 conflicts and let the user inspect own history.
+- [ ] Enforce/display the configured source-byte limit (default 1 MiB), empty-source
+      validation, language restrictions and current eligibility. Retain exact bytes/newlines.
+- [ ] Show a pending state during saving and a confirmation containing saved ID/time.
+- [ ] Show **Saved — not judged** consistently. Do not poll for a queue/verdict,
+      display invented scores, or imply background evaluation.
+- [ ] Explain closed/archived rounds, membership loss, disabled sessions, 413 limits
+      and 409 quotas without discarding source. Identical saved retries remain retrievable.
+
+## P1 — History and Source Inspection
+
+- [ ] Add own paginated history (`GET /submissions`, optional assignment_id filter),
+      detail and exact source viewing/download (`/submissions/{id}/source?download=1`).
+- [ ] Display pinned assignment/revision, language, server timestamp and saved status.
+- [ ] Keep own history accessible after contest closure/archive or membership loss.
+- [ ] Give organizers a contest-scoped submission view; global filtered inspection is admin-only.
+- [ ] Treat source as plain text with preserved whitespace; never execute/render it as HTML.
+- [ ] Render ranking/rejudge 503/unavailable as a deliberate disabled capability,
+      not a loading state or retry loop.
+
+## P2 — Profile and Session Lifecycle
+
+- [ ] Integrate `GET/PUT /me`: name only (1..200 trimmed UTF-8 bytes); email/role read-only.
+- [ ] Add current/new password form. After successful `/me/password`, refresh CSRF
+      for the new cookie and explain that all other sessions were revoked.
+- [ ] List paginated own sessions with created/expiry/current fields; support revocation.
+- [ ] Handle revoking the current session, disabled accounts and expired sessions
+      by clearing authenticated UI and preserving unsent editor content appropriately.
+- [ ] Add self-disable form requiring current password and explain loss of access.
+- [ ] Add recovery-token/password form for `/account/recovery`; token delivery is
+      operator-assisted CLI, with 15-minute expiry. No web issuance/email-change flow exists.
+- [ ] Show generic invalid/expired/used-token feedback; after success return to login.
+- [ ] Handle account operation 429 responses without automatic password/token retries.
+
+## P2 — Contest Questions
+
+- [ ] Add paginated question feed and a private-question form with optional assignment.
+- [ ] Use the current contest's readable assignments; preserve text on validation errors.
+- [ ] Show participants their own/private and public questions; show managers the full feed.
+- [ ] Display replies and provide organizer-only reply forms.
+- [ ] Make publication a separate deliberate action explaining that the question
+      and existing replies become visible to current contest members.
+- [ ] Handle revoked membership, unpublished/mismatched tasks and archived contests.
+- [ ] Render question/reply bodies as text; enforce the 8000 UTF-8-byte limit.
+
+## P2 — Archives, Quotas and Audit
+
+- [ ] Add contest/problem archive actions and visible read-only archive states.
+- [ ] Explain deletion 409 as retained history, and offer archive when appropriate.
+- [ ] Hide/disable mutation controls for archived entities while retaining permitted reads.
+- [ ] Add paginated admin account profiles and disable/enable controls. Self changes
+      require password; disabling revokes sessions/recovery credentials immediately.
+- [ ] Add per-user quota usage/effective/default/override display and editing.
+      Null restores deployment defaults; zero blocks new usage; reductions keep existing data.
+- [ ] Display global storage limit separately from per-user metadata usage;
+      retained previews/orphans can consume storage until GC.
+- [ ] Add paginated admin audit feed with actor/action/target/time; actor zero is
+      a local operator. Never request/display passwords, recovery tokens or source bodies here.
+- [ ] Keep admin-only controls distinct from scoped organizer actions and test direct URLs.
 
 ## Application Walkthrough and UX Review
 
@@ -142,5 +205,17 @@ including tasks, tests, PDFs, assignments, schedules, and membership.
 A participant can sign in, navigate to released tasks, read statements and
 samples, and download permitted files. Hidden tests and unreleased content
 remain inaccessible.
+
+## MR 2 Browser Completion Gate
+
+- [ ] Participant saves pasted/file source once, can resolve a lost response with
+      the same retry key, and retrieves only their own history/source.
+- [ ] Organizer inspects only authorized contest submissions and manages questions
+      without exposing private conversations to other participants.
+- [ ] Profile/password/session/recovery/disable paths work with refreshed CSRF and
+      meaningful validation, expiry, conflict, quota and abuse-limit states.
+- [ ] Archives retain readable history; ranking/judging remain explicitly unavailable.
+- [ ] Exercise all paths as normal requests/HTMX where supported, on mobile and
+      keyboard-only, including long source/text, expired sessions and network failures.
 
 Both workflows handle validation failures and expired sessions clearly.

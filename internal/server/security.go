@@ -23,6 +23,10 @@ func RequestProtection(publicURL *url.URL, h *Handler, config Config) func(http.
 			// Parse the token under a common cap rather than allowing each handler
 			// to consume an unbounded form body first.
 			limit := int64(1 << 20)
+			if strings.HasPrefix(r.URL.Path, "/api/v1/assignments/") && strings.HasSuffix(r.URL.Path, "/submissions") {
+				// A JSON source may escape every byte as \u00XX.
+				limit = config.MaxSourceBytes*6 + (64 << 10)
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v1/revisions/") && strings.HasSuffix(r.URL.Path, "/pdf") {
 				limit = config.MaxArtifactBytes + (64 << 10)
 			}

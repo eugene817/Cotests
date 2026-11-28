@@ -1,4 +1,4 @@
-# Content HTTP API — MR 1
+# Backend HTTP API — MR 1 and MR 2
 
 Base path: `/api/v1`. JSON keys are snake_case. All timestamps are RFC3339;
 authorization compares absolute UTC instants. Nullable metadata stays `null`.
@@ -42,6 +42,8 @@ Errors have this form:
 | 404 | not_found | Missing resource or mismatched parent ID |
 | 409 | conflict | Immutable revision, duplicate identity/position, expired import or storage quota |
 | 413 | too_large | Request or individual artifact exceeds its byte limit |
+| 429 | rate_limit | Account operation/authentication budget exhausted |
+| 503 | unavailable | Judging, ranking or rejudge is unavailable |
 | 500 | internal | Operational failure, details only in server log |
 
 ## Inputs and routes
@@ -136,3 +138,123 @@ Keep both data and artifacts in backups; the restore rehearsal is MR 2/B8.
 and import contract on SQLite and, with `COTESTS_TEST_POSTGRES_DSN`, PostgreSQL.
 CI provisions a disposable PostgreSQL service. The same DSN enables the existing
 migration checks; each integration test creates/drops only its random schema.
+
+## MR 2 — Saved submissions
+
+| Routes | Input / response |
+| --- | --- |
+| `POST /assignments/{id}/submissions` | JSON `language, source`, plus `Idempotency-Key` header. Alternatively multipart with exactly one `file` and `?language=cpp`. Returns submission metadata with `status: "saved_not_judged"`. |
+| `GET /submissions` | Current user's history, optionally `?assignment_id=N`; descending ID, usual pagination. |
+| `GET /submissions/{id}` | Own submission or authorized organizer/admin inspection. |
+| `GET /submissions/{id}/source` | Exact source bytes as `text/plain`, private/no-store/nosniff. `?download=1` makes an attachment named `source.txt`. |
+| `GET /contests/{id}/submissions` | Managers only; history scoped to the contest. |
+| `GET /admin/submissions` | Admin only; optional `author_id` and `assignment_id` filters. |
+| `POST /submissions/{id}/rejudge` | Managers only, always 503/unavailable; no evaluation requested. |
+| `GET /contests/{id}/ranking` | Contest members/managers only, always 503/unavailable. |
+
+All lists and detail responses expose IDs, author, pinned assignment/revision,
+source artifact ID, language, creation time and `status`. They never expose retry
+keys, request fingerprints or storage paths. Verdict, score, runtime, memory and
+queue states are absent. There is no submission update/delete route.
+
+`Idempotency-Key` is 1..128 trimmed bytes, unique per user. The fingerprint covers
+assignment, language and exact source bytes (no whitespace/newline normalization).
+An identical retry returns the original 200 response without another judge call;
+different reuse returns 409. Retries remain valid after a schedule closes or
+membership is revoked, provided the account is active. New submissions require
+participant membership, a published pinned revision, an unarchived problem and
+contest, released content and both UTC half-open submission windows. Language is
+1..100 trimmed bytes and must match the revision's nonempty language list; an
+empty list permits any such identifier without promising an installed compiler.
+
+Own history/source remains readable after membership loss, schedule closure or
+archiving. Organizer inspection requires current management authority. Generic
+`/artifacts/{id}` does not give participants access to source artifacts; use the
+submission source endpoint.
+
+`MAX_SOURCE_BYTES` defaults to 1 MiB (maximum 10 MiB). Empty source fails with 400;
+oversize fails with 413. JSON source envelopes allow six times the source bound
+plus 64 KiB for JSON escaping; actual decoded/file source has the same byte bound.
+Multipart filenames are ignored. Source is stored unchanged in private immutable
+storage. Saving source and metadata is atomic with compensating file cleanup;
+Noop runs only after a new commit and cannot undo it. Restarts never enqueue old
+submissions.
+
+## MR 2 — Accounts
+
+| Routes | Input / response |
+| --- | --- |
+| `GET /me` | Own profile: `id, email, name, role, disabled_at, storage_limit_bytes, submission_limit`. |
+| `PUT /me` | `name` only, 1..200 trimmed UTF-8 bytes; returns profile. Email/role/limits cannot be changed here. |
+| `POST /me/password` | `current_password, password`; checks the current live session, changes password, revokes all sessions/recovery tokens and sets one new session cookie; 204. |
+| `GET /me/sessions` | Paginated active sessions: `id, created_at, expires_at, current`. No token/hash fields. |
+| `DELETE /me/sessions/{id}` | Revoke an own session, 204; foreign/missing IDs are 404. Revoking the current session makes subsequent authenticated requests fail. |
+| `POST /me/disable` | `password`; disable self and revoke sessions/recovery tokens, clear session cookie; 204. |
+| `POST /account/recovery` | `token, password`; may be anonymous but requires CSRF. Consume a valid recovery token once, change password and revoke sessions; 204. Does not log in automatically. |
+| `GET /users?search=...` | Admin/organizers only. Literal, case-insensitive email/name substring (3..200 bytes), ordinary pagination. Only active accounts and `id, email, name`; no full account directory for participants. |
+
+Passwords retain the existing bcrypt byte-length rules. Password changes and
+recovery/disable operations share the bounded authentication work/rate budget;
+429 responses use the usual error envelope. Obtain a fresh `/csrf` token after
+session rotation, login or cookie changes. Old session-bound CSRF fails with 403.
+Disabled accounts cannot log in, obtain sessions or use authenticated APIs.
+
+Operator recovery is issued locally:
+
+```bash
+./cotests admin recover --email user@example.com
+```
+
+The command prints a generic acknowledgement and, only for an eligible account,
+a random token to deliver out of band. There is no public issue/lookup endpoint.
+Only SHA-256 is stored; expiry is 15 minutes, a new issue invalidates previous
+tokens, concurrent consumes permit one success, and unknown/used/expired tokens
+share the same 400 validation message. Disabling or changing password invalidates
+outstanding tokens. Email changes/mail-based recovery are not implemented.
+
+## MR 2 — Questions, archives and administration
+
+| Routes | Input / response |
+| --- | --- |
+| `GET, POST /contests/{id}/questions` | POST: `body, assignment_id?`; always creates a private question. GET: own/public questions for members, all questions for managers; descending ID/pagination. |
+| `GET /questions/{id}` | Private: author/managers only; public: current contest members/managers. |
+| `GET, POST /questions/{id}/replies` | GET inherits question audience and is paginated ascending ID. POST: `body`, managers only; returns immutable reply. |
+| `POST /questions/{id}/publish` | Managers explicitly publish the question and existing replies; 204. |
+| `POST /contests/{id}/archive` | Managers archive a contest, 204; retained content/history stays readable under existing permissions. |
+| `POST /problems/{id}/archive` | Owner/admin archives a reusable problem, 204. |
+| `GET /admin/users` | Admin-only paginated account profiles, including disabled accounts. |
+| `PUT /admin/users/{id}/disabled` | `disabled` boolean, plus `password` for self-disable/enable. Admin enables/disables; all target sessions and recovery tokens are revoked. |
+| `GET, PUT /admin/users/{id}/quotas` | PUT replaces `storage_limit_bytes, submission_limit` (non-negative integers or null). GET includes effective defaults and committed byte/submission usage. |
+| `GET /admin/audit` | Admin-only descending-ID paginated audit feed: `id, actor_id, action, target, target_id, created_at`. Actor zero denotes a local operator. |
+
+Questions/replies are plain text, 1..8000 trimmed UTF-8 bytes. Optional assignment
+must belong to this contest and be readable by the author. Publication is never
+implicit in a reply or question creation. Losing membership removes question
+access; sources in one's own submission history follow the separate retention rule.
+Archived contests reject new questions/replies, membership changes, series edits,
+assignments, reordering and submissions. Archived problems reject new drafts,
+revision/test changes/publication and new assignments. Existing statements, tests,
+questions and submissions are retained. Referenced assignments/revisions/source
+files cannot be destructively deleted; blocked deletes return 409, including
+existing MR1 contest/series/assignment routes.
+
+`MAX_OWNER_BYTES` defaults to 256 MiB across all committed artifact metadata for
+one user; `MAX_SUBMISSIONS` defaults to 10000 saved submissions per user. Account
+overrides apply to both content uploads/imports and source collection. Null uses
+the deployment default, zero blocks new usage. Lowering a quota preserves existing
+data. Global `MAX_STORAGE_BYTES` still counts physical committed files/orphans.
+Quota/credential/retry admissions use a shared DB write lock on both databases;
+deploy one process per artifact directory as before. GC retains every source
+referenced by a submission.
+
+Audit accompanies membership changes, contest publication/updates, revision
+publication, imports, saves, question operations, archives, profile/password/session,
+recovery and quota/disable changes in their database transactions. It excludes
+passwords, token values, question bodies and source contents.
+Membership event targets encode `contest/{contest_id}/member` and the target user
+ID, retaining the contest scope even after membership removal.
+
+Migration 8 adds the MR2 schema and nullable archive/account columns without
+rewriting applied migrations. Restrictive submission/question foreign keys protect
+history from cascades. [RELEASE.md](RELEASE.md) documents upgrade/restore rehearsal,
+file-integrity verification and the bounded storage benchmark.

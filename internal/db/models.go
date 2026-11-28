@@ -6,13 +6,16 @@ import (
 )
 
 type User struct {
-	ID           uint   `gorm:"primaryKey"`
-	Email        string `gorm:"uniqueIndex;not null"`
-	PasswordHash string `gorm:"not null" json:"-"`
-	Name         string
-	Role         string `gorm:"not null;default:user;index"`
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID                uint   `gorm:"primaryKey"`
+	Email             string `gorm:"uniqueIndex;not null"`
+	PasswordHash      string `gorm:"not null" json:"-"`
+	Name              string
+	Role              string `gorm:"not null;default:user;index"`
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	DisabledAt        *time.Time `json:"disabled_at"`
+	StorageLimitBytes *int64     `json:"storage_limit_bytes"`
+	SubmissionLimit   *int       `json:"submission_limit"`
 }
 
 type Session struct {
@@ -34,6 +37,7 @@ type Contest struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	Series      []Series   `gorm:"constraint:OnUpdate:CASCADE,OnDelete:CASCADE;" json:"-"`
+	ArchivedAt  *time.Time `json:"archived_at"`
 }
 
 type Series struct {
@@ -84,15 +88,16 @@ type Artifact struct {
 }
 
 type Problem struct {
-	ID        uint              `gorm:"primaryKey" json:"id"`
-	OwnerID   uint              `gorm:"not null;index" json:"owner_id"`
-	Title     string            `gorm:"not null;check:title <> ''" json:"title"`
-	Code      string            `gorm:"not null;uniqueIndex;check:code <> ''" json:"code"`
-	Kind      string            `gorm:"not null;default:programming;check:kind = 'programming'" json:"kind"`
-	CreatedAt time.Time         `json:"created_at"`
-	UpdatedAt time.Time         `json:"updated_at"`
-	Owner     User              `gorm:"constraint:OnUpdate:CASCADE,OnDelete:RESTRICT;" json:"-"`
-	Revisions []ProblemRevision `gorm:"constraint:OnUpdate:CASCADE,OnDelete:CASCADE;" json:"-"`
+	ID         uint              `gorm:"primaryKey" json:"id"`
+	OwnerID    uint              `gorm:"not null;index" json:"owner_id"`
+	Title      string            `gorm:"not null;check:title <> ''" json:"title"`
+	Code       string            `gorm:"not null;uniqueIndex;check:code <> ''" json:"code"`
+	Kind       string            `gorm:"not null;default:programming;check:kind = 'programming'" json:"kind"`
+	CreatedAt  time.Time         `json:"created_at"`
+	UpdatedAt  time.Time         `json:"updated_at"`
+	Owner      User              `gorm:"constraint:OnUpdate:CASCADE,OnDelete:RESTRICT;" json:"-"`
+	Revisions  []ProblemRevision `gorm:"constraint:OnUpdate:CASCADE,OnDelete:CASCADE;" json:"-"`
+	ArchivedAt *time.Time        `json:"archived_at"`
 }
 
 type ProblemRevision struct {

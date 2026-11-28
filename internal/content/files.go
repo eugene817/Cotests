@@ -23,7 +23,7 @@ type saveArtifact func(uint, string, string, io.Reader) (*db.Artifact, error)
 // fails. A process crash can still leave an orphan; GC handles that after grace.
 func (s *Service) fileTransaction(ctx context.Context, store artifact.Store, fn func(*gorm.DB, saveArtifact) error) error {
 	var created []*db.Artifact
-	err := s.database(ctx).Transaction(func(tx *gorm.DB) error {
+	err := db.Write(s.database(ctx), func(tx *gorm.DB) error {
 		return fn(tx, func(owner uint, name, kind string, source io.Reader) (*db.Artifact, error) {
 			item, err := store.Save(tx, owner, name, kind, source)
 			if err == nil {
@@ -89,7 +89,7 @@ func (s *Service) DeleteTest(ctx context.Context, actor *db.User, revisionID, te
 	if _, err := s.Revision(ctx, actor, revisionID); err != nil {
 		return err
 	}
-	return s.database(ctx).Transaction(func(tx *gorm.DB) error {
+	return db.Write(s.database(ctx), func(tx *gorm.DB) error {
 		if err := db.LockDraft(tx, revisionID); err != nil {
 			return conflictDraft(err)
 		}
@@ -175,7 +175,10 @@ func (s *Service) PreviewZIP(ctx context.Context, actor *db.User, revisionID uin
 			return err
 		}
 		preview.ArtifactID = item.ID
-		return tx.Omit("Owner", "Revision", "Artifact").Create(&preview).Error
+		if err := tx.Omit("Owner", "Revision", "Artifact").Create(&preview).Error; err != nil {
+			return err
+		}
+		return db.Audit(tx.WithContext(db.WithActor(ctx, actor.ID)), "import.preview", "revision", revisionID)
 	})
 	if err != nil {
 		return nil, err
@@ -239,7 +242,10 @@ func (s *Service) CommitZIP(ctx context.Context, actor *db.User, revisionID, pre
 				return err
 			}
 		}
-		return tx.Model(&preview).Update("committed_at", s.now()).Error
+		if err := tx.Model(&preview).Update("committed_at", s.now()).Error; err != nil {
+			return err
+		}
+		return db.Audit(tx.WithContext(db.WithActor(ctx, actor.ID)), "import.commit", "revision", revisionID)
 	})
 }
 
@@ -252,14 +258,15 @@ func (s *Service) Collect(ctx context.Context, actor *db.User) (int, error) {
 	cutoff := s.now().Add(-time.Hour)
 	removed := 0
 	var unused []db.Artifact
-	err := s.database(ctx).Transaction(func(tx *gorm.DB) error {
+	err := db.Write(s.database(ctx), func(tx *gorm.DB) error {
 		if err := tx.Where("expires_at < ?", cutoff).Delete(&db.ImportPreview{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where(`created_at < ?
 			AND NOT EXISTS (SELECT 1 FROM problem_revisions WHERE pdf_artifact_id = artifacts.id)
 			AND NOT EXISTS (SELECT 1 FROM test_cases WHERE input_artifact_id = artifacts.id OR output_artifact_id = artifacts.id)
-			AND NOT EXISTS (SELECT 1 FROM import_previews WHERE artifact_id = artifacts.id)`, cutoff).Find(&unused).Error; err != nil {
+			AND NOT EXISTS (SELECT 1 FROM import_previews WHERE artifact_id = artifacts.id)
+			AND NOT EXISTS (SELECT 1 FROM submissions WHERE source_artifact_id = artifacts.id)`, cutoff).Find(&unused).Error; err != nil {
 			return err
 		}
 		for _, item := range unused {

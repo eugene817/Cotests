@@ -88,3 +88,39 @@ func TestRunCommandRejectsUnknownCommand(t *testing.T) {
 		t.Fatalf("run command error = %v", err)
 	}
 }
+
+func TestOperatorRecoveryAndDataVerification(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "operator.db")
+	database, closeDatabase, err := app.OpenDatabase(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDatabase()
+	user, err := db.CreateUser(database, "recovery@example.com", "password1", "User")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := app.RunCommand([]string{"admin", "recover", "--email", user.Email}, path, nil, &output); err != nil {
+		t.Fatal(err)
+	}
+	fields := strings.Fields(output.String())
+	token := fields[len(fields)-1]
+	if len(token) != 64 {
+		t.Fatalf("recovery command did not return token: %q", output.String())
+	}
+	var record db.RecoveryToken
+	if err := database.Where("user_id = ?", user.ID).First(&record).Error; err != nil {
+		t.Fatal(err)
+	}
+	if record.TokenHash == token || record.TokenHash != db.HashToken(token) {
+		t.Fatal("recovery command stored raw token")
+	}
+	output.Reset()
+	if err := app.RunCommand([]string{"admin", "verify-data", "--artifacts", t.TempDir()}, path, nil, &output); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "Verified 0 artifacts") {
+		t.Fatalf("unexpected verification: %s", output.String())
+	}
+}

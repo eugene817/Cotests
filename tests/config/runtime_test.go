@@ -34,7 +34,7 @@ func TestLoadDefaultsAndDataDirectoryDatabase(t *testing.T) {
 }
 
 func TestLoadRejectsInvalidLimits(t *testing.T) {
-	for _, key := range []string{"MAX_ARTIFACT_BYTES", "MAX_IMPORT_BYTES", "MAX_IMPORT_FILES", "MAX_STORAGE_BYTES"} {
+	for _, key := range []string{"MAX_ARTIFACT_BYTES", "MAX_IMPORT_BYTES", "MAX_IMPORT_FILES", "MAX_STORAGE_BYTES", "MAX_SOURCE_BYTES", "MAX_OWNER_BYTES", "MAX_SUBMISSIONS"} {
 		t.Run(key, func(t *testing.T) {
 			_, err := runtimeconfig.Load(func(current string) string {
 				if current == key {
@@ -50,7 +50,7 @@ func TestLoadRejectsInvalidLimits(t *testing.T) {
 }
 
 func TestLoadRejectsUnboundedUploadSettings(t *testing.T) {
-	for key, value := range map[string]string{"MAX_ARTIFACT_BYTES": "9223372036854775807", "MAX_IMPORT_BYTES": "536870913", "MAX_IMPORT_FILES": "10001"} {
+	for key, value := range map[string]string{"MAX_ARTIFACT_BYTES": "9223372036854775807", "MAX_IMPORT_BYTES": "536870913", "MAX_IMPORT_FILES": "10001", "MAX_SOURCE_BYTES": "10485761"} {
 		_, err := runtimeconfig.Load(func(name string) string {
 			if name == key {
 				return value

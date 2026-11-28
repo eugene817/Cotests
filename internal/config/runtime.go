@@ -20,6 +20,9 @@ type Runtime struct {
 	MaxImportBytes   int64
 	MaxImportFiles   int
 	MaxStorageBytes  int64
+	MaxSourceBytes   int64
+	MaxOwnerBytes    int64
+	MaxSubmissions   int
 }
 
 // Load reads the small set of deployment settings used by the binary.
@@ -51,6 +54,18 @@ func Load(lookup func(string) string) (Runtime, error) {
 	maxStorageBytes, err := positiveInt64(lookup("MAX_STORAGE_BYTES"), 1<<30)
 	if err != nil {
 		return Runtime{}, fmt.Errorf("MAX_STORAGE_BYTES: %w", err)
+	}
+	maxSourceBytes, err := positiveInt64(lookup("MAX_SOURCE_BYTES"), 1<<20)
+	if err != nil || maxSourceBytes > 10<<20 {
+		return Runtime{}, fmt.Errorf("MAX_SOURCE_BYTES must be between 1 and 10485760")
+	}
+	maxOwnerBytes, err := positiveInt64(lookup("MAX_OWNER_BYTES"), 256<<20)
+	if err != nil {
+		return Runtime{}, fmt.Errorf("MAX_OWNER_BYTES: %w", err)
+	}
+	maxSubmissions, err := positiveInt(lookup("MAX_SUBMISSIONS"), 10000)
+	if err != nil {
+		return Runtime{}, fmt.Errorf("MAX_SUBMISSIONS: %w", err)
 	}
 	// Bound in-memory ZIP/HTTP parsing and leave room for multipart overhead.
 	if maxArtifactBytes > 512<<20 || maxImportBytes > 512<<20 || maxImportFiles > 10000 {
@@ -87,6 +102,9 @@ func Load(lookup func(string) string) (Runtime, error) {
 		MaxImportBytes:   maxImportBytes,
 		MaxImportFiles:   maxImportFiles,
 		MaxStorageBytes:  maxStorageBytes,
+		MaxSourceBytes:   maxSourceBytes,
+		MaxOwnerBytes:    maxOwnerBytes,
+		MaxSubmissions:   maxSubmissions,
 	}, nil
 }
 

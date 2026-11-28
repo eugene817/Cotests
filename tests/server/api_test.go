@@ -41,10 +41,17 @@ func newAPIClient(t *testing.T, router http.Handler, session string) *apiClient 
 	return c
 }
 func (c *apiClient) request(method, path, body string, want int) *httptest.ResponseRecorder {
+	return c.requestKey(method, path, body, "", want)
+}
+
+func (c *apiClient) requestKey(method, path, body, key string, want int) *httptest.ResponseRecorder {
 	c.t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-CSRF-Token", c.csrf.Value)
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
 	req.AddCookie(c.csrf)
 	req.AddCookie(c.session)
 	response := httptest.NewRecorder()
@@ -55,6 +62,10 @@ func (c *apiClient) request(method, path, body string, want int) *httptest.Respo
 	return response
 }
 func (c *apiClient) upload(path string, data []byte, want int) *httptest.ResponseRecorder {
+	return c.uploadKey(path, data, "", want)
+}
+
+func (c *apiClient) uploadKey(path string, data []byte, key string, want int) *httptest.ResponseRecorder {
 	c.t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
@@ -67,6 +78,9 @@ func (c *apiClient) upload(path string, data []byte, want int) *httptest.Respons
 	req := httptest.NewRequest("POST", path, &body)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("X-CSRF-Token", c.csrf.Value)
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
 	req.AddCookie(c.csrf)
 	req.AddCookie(c.session)
 	response := httptest.NewRecorder()

@@ -33,12 +33,12 @@ func TestAccessMigrationPreservesVersionFiveContent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	user, err := db.CreateAdmin(database, "upgrade@example.test", "password1", "Admin")
-	if err != nil {
+	user := &db.User{Email: "upgrade@example.test", Role: db.RoleAdmin, PasswordHash: "historical-hash", Name: "Admin"}
+	if err := database.Omit("DisabledAt", "StorageLimitBytes", "SubmissionLimit").Create(user).Error; err != nil {
 		t.Fatal(err)
 	}
 	contest := db.Contest{Title: "Existing", Visibility: db.ContestPublished}
-	if err := database.Omit("Series").Create(&contest).Error; err != nil {
+	if err := database.Omit("Series", "ArchivedAt").Create(&contest).Error; err != nil {
 		t.Fatal(err)
 	}
 	series := db.Series{ContestID: contest.ID, Title: "Existing round", Position: 0}
@@ -47,7 +47,11 @@ func TestAccessMigrationPreservesVersionFiveContent(t *testing.T) {
 	}
 	problem := &db.Problem{OwnerID: user.ID, Title: "Existing task", Code: "old"}
 	revision := &db.ProblemRevision{Statement: "Keep me"}
-	if err := db.CreateProblem(database, problem, revision); err != nil {
+	if err := database.Omit("ArchivedAt").Create(problem).Error; err != nil {
+		t.Fatal(err)
+	}
+	revision.ProblemID, revision.Number, revision.State, revision.LanguageMetadata = problem.ID, 1, db.RevisionDraft, "[]"
+	if err := database.Create(revision).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Migrate(database); err != nil {

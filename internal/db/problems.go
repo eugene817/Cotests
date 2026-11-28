@@ -22,7 +22,7 @@ func CreateProblem(database *gorm.DB, problem *Problem, revision *ProblemRevisio
 	if err := validateRevision(revision); err != nil {
 		return err
 	}
-	return database.Transaction(func(tx *gorm.DB) error {
+	return Write(database, func(tx *gorm.DB) error {
 		if err := tx.Create(problem).Error; err != nil {
 			return err
 		}
@@ -72,7 +72,7 @@ func UpdateDraftRevision(database *gorm.DB, revision *ProblemRevision) error {
 	if err := validateRevision(revision); err != nil {
 		return err
 	}
-	return database.Transaction(func(tx *gorm.DB) error {
+	return Write(database, func(tx *gorm.DB) error {
 		if err := LockDraft(tx, revision.ID); err != nil {
 			return err
 		}
@@ -85,7 +85,7 @@ func UpdateDraftRevision(database *gorm.DB, revision *ProblemRevision) error {
 }
 
 func PublishRevision(database *gorm.DB, revisionID uint, now time.Time) error {
-	return database.Transaction(func(tx *gorm.DB) error {
+	return Write(database, func(tx *gorm.DB) error {
 		if err := LockDraft(tx, revisionID); err != nil {
 			return err
 		}
@@ -99,15 +99,25 @@ func PublishRevision(database *gorm.DB, revisionID uint, now time.Time) error {
 		if revision.Statement == "" && revision.PDFArtifactID == nil {
 			return ValidationError{"statement or PDF is required for publication"}
 		}
-		return tx.Model(&ProblemRevision{}).Where("id = ?", revisionID).Updates(map[string]any{
+		if err := tx.Model(&ProblemRevision{}).Where("id = ?", revisionID).Updates(map[string]any{
 			"state": RevisionPublished, "published_at": now.UTC(),
-		}).Error
+		}).Error; err != nil {
+			return err
+		}
+		return Audit(tx, "revision.publish", "revision", revisionID)
 	})
 }
 
 // LockDraft serializes all content changes and publication on the revision row.
 // A conditional write works with both PostgreSQL row locks and SQLite writers.
 func LockDraft(tx *gorm.DB, id uint) error {
+	var archived int64
+	if err := tx.Model(&Problem{}).Where("archived_at IS NOT NULL AND id IN (SELECT problem_id FROM problem_revisions WHERE id = ?)", id).Count(&archived).Error; err != nil {
+		return err
+	}
+	if archived > 0 {
+		return ErrArchived
+	}
 	result := tx.Model(&ProblemRevision{}).Where("id = ? AND state = ?", id, RevisionDraft).UpdateColumn("state", RevisionDraft)
 	if result.Error != nil {
 		return result.Error
@@ -120,7 +130,14 @@ func LockDraft(tx *gorm.DB, id uint) error {
 
 func CreateDraftRevision(database *gorm.DB, problemID uint) (*ProblemRevision, error) {
 	var revision ProblemRevision
-	err := database.Transaction(func(tx *gorm.DB) error {
+	err := Write(database, func(tx *gorm.DB) error {
+		problem, err := GetProblem(tx, problemID)
+		if err != nil {
+			return err
+		}
+		if problem.ArchivedAt != nil {
+			return ErrArchived
+		}
 		if err := tx.Model(&Problem{}).Where("id = ?", problemID).UpdateColumn("id", problemID).Error; err != nil {
 			return err
 		}
@@ -170,7 +187,7 @@ func CreateTestCase(database *gorm.DB, test *TestCase) error {
 	if test.ProblemRevisionID == 0 || test.InputArtifactID == 0 || test.OutputArtifactID == 0 || test.Position < 0 {
 		return ValidationError{"invalid test case"}
 	}
-	return database.Transaction(func(tx *gorm.DB) error {
+	return Write(database, func(tx *gorm.DB) error {
 		if err := LockDraft(tx, test.ProblemRevisionID); err != nil {
 			return err
 		}

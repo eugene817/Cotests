@@ -141,3 +141,5 @@ migrations, preserving existing data. Backups must include both DB and artifacts
 - [HTTP_API.md](HTTP_API.md): implemented routes, payloads, permissions and limits.
 - [FRONTEND_TODO.md](FRONTEND_TODO.md): UI backlog and browser walkthrough checklist.
 - [RELEASE.md](RELEASE.md): MR2 configuration, operator recovery, backup/restore and verification.
+- [CODEBASE_MAP.md](CODEBASE_MAP.md): guided map of the code and key workflows.
+- [JUDGE_RESEARCH.md](JUDGE_RESEARCH.md): isolation research questions, experiment plan and judge milestones.

@@ -1,13 +1,10 @@
 package server
 
 import (
-	"errors"
 	"log"
 	"net/http"
 
 	"cotests/internal/db"
-
-	"gorm.io/gorm"
 )
 
 func (h *Handler) PublicContests(w http.ResponseWriter, r *http.Request) {
@@ -33,13 +30,8 @@ func (h *Handler) PublicContest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	contest, err := db.GetPublicContest(h.DB.WithContext(r.Context()), contestID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		http.NotFound(w, r)
-		return
-	}
 	if err != nil {
-		log.Printf("get public contest: %v", err)
-		http.Error(w, "Could not load contest.", http.StatusInternalServerError)
+		renderLoadError(w, r, err, "get public contest", "Could not load contest.")
 		return
 	}
 	series, err := db.ListSeries(h.DB.WithContext(r.Context()), contest.ID)

@@ -18,10 +18,7 @@ func (s *Service) CanAsk(ctx context.Context, actor *db.User, contestID uint) er
 	} else if !errors.Is(err, ErrForbidden) && !errors.Is(err, ErrUnauthorized) {
 		return err
 	}
-	if err := requireUser(actor); err != nil {
-		return err
-	}
-	if _, err := db.ActiveUser(s.database(ctx), actor.ID); err != nil {
+	if err := s.activeActor(ctx, actor); err != nil {
 		return err
 	}
 	contest, err := db.GetContest(s.database(ctx), contestID)
@@ -59,8 +56,7 @@ func (s *Service) Ask(ctx context.Context, actor *db.User, contestID uint, assig
 	}
 	item := &db.Question{ContestID: contestID, AuthorID: actor.ID, AssignmentID: assignmentID, Body: body}
 	err = db.Write(s.database(db.WithActor(ctx, actor.ID)), func(tx *gorm.DB) error {
-		local := *s
-		local.DB = tx
+		local := s.withDB(tx)
 		if err := local.CanAsk(ctx, actor, contestID); err != nil {
 			return err
 		}
@@ -117,8 +113,7 @@ func (s *Service) Reply(ctx context.Context, actor *db.User, id uint, body strin
 	}
 	item := &db.Reply{QuestionID: id, AuthorID: actor.ID, Body: body}
 	err = db.Write(s.database(db.WithActor(ctx, actor.ID)), func(tx *gorm.DB) error {
-		local := *s
-		local.DB = tx
+		local := s.withDB(tx)
 		question, err := local.Question(ctx, actor, id)
 		if err != nil {
 			return err
@@ -142,8 +137,7 @@ func (s *Service) PublishQuestion(ctx context.Context, actor *db.User, id uint) 
 		return err
 	}
 	return db.Write(s.database(db.WithActor(ctx, actor.ID)), func(tx *gorm.DB) error {
-		local := *s
-		local.DB = tx
+		local := s.withDB(tx)
 		question, err := local.Question(ctx, actor, id)
 		if err != nil {
 			return err
@@ -166,9 +160,7 @@ func (s *Service) ArchiveContest(ctx context.Context, actor *db.User, id uint) e
 		return err
 	}
 	return db.Write(s.database(db.WithActor(ctx, actor.ID)), func(tx *gorm.DB) error {
-		local := *s
-		local.DB = tx
-		if err := local.ManageContest(ctx, actor, id); err != nil {
+		if err := s.withDB(tx).ManageContest(ctx, actor, id); err != nil {
 			return err
 		}
 		return db.ArchiveContest(tx, id)
@@ -180,9 +172,7 @@ func (s *Service) ArchiveProblem(ctx context.Context, actor *db.User, id uint) e
 		return err
 	}
 	return db.Write(s.database(db.WithActor(ctx, actor.ID)), func(tx *gorm.DB) error {
-		local := *s
-		local.DB = tx
-		if _, err := local.ManageProblem(ctx, actor, id); err != nil {
+		if _, err := s.withDB(tx).ManageProblem(ctx, actor, id); err != nil {
 			return err
 		}
 		return db.ArchiveProblem(tx, id)

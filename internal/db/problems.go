@@ -183,18 +183,6 @@ func ListTestCases(database *gorm.DB, revisionID uint) ([]TestCase, error) {
 	return tests, nil
 }
 
-func CreateTestCase(database *gorm.DB, test *TestCase) error {
-	if test.ProblemRevisionID == 0 || test.InputArtifactID == 0 || test.OutputArtifactID == 0 || test.Position < 0 {
-		return ValidationError{"invalid test case"}
-	}
-	return Write(database, func(tx *gorm.DB) error {
-		if err := LockDraft(tx, test.ProblemRevisionID); err != nil {
-			return err
-		}
-		return tx.Omit("Revision", "InputArtifact", "OutputArtifact").Create(test).Error
-	})
-}
-
 func validateProblem(problem *Problem) error {
 	problem.Title = strings.TrimSpace(problem.Title)
 	problem.Code = strings.TrimSpace(problem.Code)

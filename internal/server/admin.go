@@ -176,13 +176,8 @@ func (h *Handler) adminContest(w http.ResponseWriter, r *http.Request) (*db.Cont
 		return nil, false
 	}
 	contest, err := db.GetContest(h.DB.WithContext(r.Context()), contestID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		http.NotFound(w, r)
-		return nil, false
-	}
 	if err != nil {
-		log.Printf("get contest: %v", err)
-		http.Error(w, "Could not load contest.", http.StatusInternalServerError)
+		renderLoadError(w, r, err, "get contest", "Could not load contest.")
 		return nil, false
 	}
 	return contest, true
@@ -200,13 +195,8 @@ func (h *Handler) adminSeries(w http.ResponseWriter, r *http.Request) (*db.Serie
 		return nil, false
 	}
 	series, err := db.GetSeries(h.DB.WithContext(r.Context()), seriesID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		http.NotFound(w, r)
-		return nil, false
-	}
 	if err != nil {
-		log.Printf("get series: %v", err)
-		http.Error(w, "Could not load series.", http.StatusInternalServerError)
+		renderLoadError(w, r, err, "get series", "Could not load series.")
 		return nil, false
 	}
 	if series.ContestID != contestID {
@@ -214,6 +204,15 @@ func (h *Handler) adminSeries(w http.ResponseWriter, r *http.Request) (*db.Serie
 		return nil, false
 	}
 	return series, true
+}
+
+func renderLoadError(w http.ResponseWriter, r *http.Request, err error, context, message string) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	log.Printf("%s: %v", context, err)
+	http.Error(w, message, http.StatusInternalServerError)
 }
 
 func routeID(r *http.Request, key string) (uint, error) {

@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -41,7 +40,7 @@ func (h *Handler) CreateProblem(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) AdminProblem(w http.ResponseWriter, r *http.Request) {
 	data, err := h.loadProblemPage(r)
 	if err != nil {
-		renderProblemLoadError(w, r, err)
+		renderLoadError(w, r, err, "load problem", "Could not load problem.")
 		return
 	}
 	h.render(w, "layout", h.withCSRFToken(w, r, data))
@@ -50,7 +49,7 @@ func (h *Handler) AdminProblem(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CreateProblemRevision(w http.ResponseWriter, r *http.Request) {
 	problemID, err := routeID(r, "problemID")
 	if err != nil {
-		renderProblemLoadError(w, r, err)
+		renderLoadError(w, r, err, "load problem", "Could not load problem.")
 		return
 	}
 	if _, err := db.CreateDraftRevision(h.DB.WithContext(r.Context()), problemID); err != nil {
@@ -67,7 +66,7 @@ func (h *Handler) CreateProblemRevision(w http.ResponseWriter, r *http.Request) 
 func (h *Handler) UpdateProblemRevision(w http.ResponseWriter, r *http.Request) {
 	revision, err := h.loadProblemRevision(r)
 	if err != nil {
-		renderProblemLoadError(w, r, err)
+		renderLoadError(w, r, err, "load problem", "Could not load problem.")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -87,7 +86,7 @@ func (h *Handler) UpdateProblemRevision(w http.ResponseWriter, r *http.Request) 
 func (h *Handler) PublishProblemRevision(w http.ResponseWriter, r *http.Request) {
 	revision, err := h.loadProblemRevision(r)
 	if err != nil {
-		renderProblemLoadError(w, r, err)
+		renderLoadError(w, r, err, "load problem", "Could not load problem.")
 		return
 	}
 	if err := db.PublishRevision(h.DB.WithContext(r.Context()), revision.ID, time.Now()); err != nil {
@@ -100,7 +99,7 @@ func (h *Handler) PublishProblemRevision(w http.ResponseWriter, r *http.Request)
 func (h *Handler) CreateProblemTest(w http.ResponseWriter, r *http.Request) {
 	revision, err := h.loadProblemRevision(r)
 	if err != nil {
-		renderProblemLoadError(w, r, err)
+		renderLoadError(w, r, err, "load problem", "Could not load problem.")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -163,13 +162,4 @@ func (h *Handler) loadProblemPage(r *http.Request) (PageData, error) {
 		return PageData{}, err
 	}
 	return PageData{Title: problem.Title, User: UserFromContext(r.Context()), Template: "problem_detail", Problem: problem, Revision: revision, Tests: tests, Revisions: revisions}, nil
-}
-
-func renderProblemLoadError(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		http.NotFound(w, r)
-		return
-	}
-	log.Printf("load problem: %v", err)
-	http.Error(w, "Could not load problem.", http.StatusInternalServerError)
 }

@@ -1,64 +1,82 @@
-# Карта Cotests
+# Cotests Codebase Map
 
-Документ для первого знакомства с кодом. Текущее состояние и оставшиеся задачи:
-[ROADMAP.md](ROADMAP.md), контракты: [HTTP_API.md](HTTP_API.md), интерфейс:
-[FRONTEND_TODO.md](FRONTEND_TODO.md), развёртывание: [RELEASE.md](RELEASE.md).
+A quick reference for navigating the repository. For current delivery status and
+backlog see [ROADMAP.md](ROADMAP.md), API contracts: [HTTP_API.md](HTTP_API.md),
+UI backlog: [FRONTEND_TODO.md](FRONTEND_TODO.md), deployment: [RELEASE.md](RELEASE.md),
+and sandbox research: [JUDGE_RESEARCH.md](JUDGE_RESEARCH.md).
 
-## Куда смотреть сначала
+---
 
-| Что нужно понять | Где читать |
-| --- | --- |
-| Запуск, CLI, конфигурация | `main.go`, `internal/app/app.go`, `internal/config/runtime.go` |
-| Маршруты и создание сервисов | `internal/server/router.go`; JSON-маршруты — `internal/server/api.go` и файлы `accounts.go`, `administration.go`, `submissions.go` |
-| HTML, формы и HTMX | `internal/server/{handlers,pages,public,admin,problems}.go`, `static/templates/`, `static/js/app.js`, `static/css/style.css` |
-| Пользователи, сессии, CSRF | `internal/auth/`, `internal/account/`, `internal/server/auth.go`, `internal/server/security.go` |
-| Доступ, серии, версии и назначения | `internal/content/service.go`, `internal/db/models.go`, `internal/db/{contests,problems}.go` |
-| Тесты задач, файлы и импорт | `internal/content/files.go`, `internal/artifact/`, `internal/importer/` |
-| Сохранение и просмотр исходников | `internal/server/submissions.go`, `internal/submission/service.go` |
-| Вопросы и администрация | `internal/content/questions.go`, `internal/server/administration.go` |
-| Схема и обновления | `internal/db/models.go`, `internal/db/migrations.go`, отдельные файлы миграций; существующие версии не изменять |
-| Проверка резервной копии | `internal/maintenance/verify.go`, [RELEASE.md](RELEASE.md) |
-| Тесты | `tests/` по пакетам; общие помощники в `tests/internal/testutil/` |
+## Where to Look First
 
-Статические ресурсы и шаблоны встраиваются через `static/assets.go`; публичный
-`/static` раздаёт только CSS/JS. SQLite используется по умолчанию, PostgreSQL —
-через `DATABASE_URL`. Метаданные хранятся в БД, приватные файлы — отдельно в
-`ARTIFACT_DIR`: для восстановления нужны обе части.
+### 1. Server & HTTP (`internal/server/`)
+Each file owns a single HTTP domain:
+- `router.go` — Chi router setup, middleware wiring, `/static` and `/live` handlers.
+- `security.go` — `RequestProtection` middleware: Origin check, HMAC-signed CSRF validation, and route-specific body size caps (`MaxBytesReader`).
+- `auth.go` — `AuthMiddleware`, session cookie lookup, and actor injection into request context.
+- `handlers.go`, `pages.go` — Base HTML pages (home, login, register) and `PageData` model.
+- `public.go` — Public contest browsing pages (`/contests`, `/contests/{id}`).
+- `admin.go` — Organizer/admin HTML pages for contest and series management.
+- `problems.go` — Organizer/admin HTML pages for problem and revision authoring.
+- **JSON API (`/api/v1`):**
+  - `api.go` — Central `/api/v1` route registration and shared helpers (`endpoint`, `jsonResponse`, `apiError`, `decodeJSON`, `pagination`, `upload`).
+  - `api_contests.go` — Contest, membership, series, ordering, and task assignment endpoints.
+  - `api_problems.go` — Problem, draft, revision, test case, PDF upload, and ZIP import endpoints.
+  - `submissions.go` — Source submission, submission history, source download, and ranking placeholder endpoints.
+  - `accounts.go` — User profile (`/me`), password change, session management, and recovery endpoints.
+  - `administration.go` — Contest questions/replies, user quotas, and audit log endpoints.
 
-## Как сохраняется решение
+### 2. Content Domain Logic (`internal/content/`)
+- `service.go` — `Service` struct, access errors (`ErrForbidden`, `ErrUnauthorized`, `ErrConflict`), and shared helpers.
+- `access.go` — Permission and schedule policies: `ManageContest`, `ManageProblem`, `CanAuthor`, `CanReadSeries`, `CanSubmit`.
+- `contests.go` — Membership management, series CRUD, publishing revision assignments (`Assign`), and reordering.
+- `files.go` — Revision lifecycle, test case CRUD, PDF upload, two-phase ZIP import (preview/commit), and artifact garbage collection (`Collect`).
+- `questions.go` — Private and public contest questions, organizer replies, and deliberate publication.
+- `statements.go` — Participant statement retrieval (`Statement`) and authorized artifact access (`Artifact`).
 
-1. `internal/server/router.go` создаёт `content.Service`, `submission.Service` и
-   `judge.Noop`; API регистрируется под `/api/v1`.
-2. `internal/server/submissions.go` принимает запрос на назначенную задачу,
-   проверяет формат и передаёт исходник, язык и ключ повтора в `submission.Service`.
-3. `Service.Save` ограничивает размер, проверяет пользователя, допуск и
-   расписание через `content`, закреплённую опубликованную версию, язык и квоты.
-   Одинаковый повтор с тем же ключом возвращает существующее решение; конфликтующий
-   повтор отклоняется.
-4. Исходник сохраняется в приватном хранилище `artifact`, метаданные и аудит — в
-   БД; при ошибке транзакции созданный файл удаляется. После фиксации вызывается
-   `Judge.RequestEvaluation`, но текущий Noop возвращает `ErrUnavailable`.
-5. API представляет решение как `saved_not_judged`. История и скачивание исходника
-   проверяют права. Очереди, выполнения и результатов оценивания пока нет.
+### 3. Submissions & Storage (`internal/submission/`, `internal/artifact/`)
+- `internal/submission/service.go` — Immutable source collection, quota enforcement, `Idempotency-Key` fingerprinting, transactional save, and audit logging.
+- `internal/artifact/store.go` — Private file store outside the public web tree, random storage keys with SHA-256 verification, per-owner and global storage quotas.
+- `internal/importer/tests.go` — Bounded ZIP extraction and flat `.in`/`.out` test pair validation.
 
-## Как условие попадает участнику
+### 4. Database Layer (`internal/db/`)
+- `db.go` — SQLite (`MaxOpenConns=1`, `foreign_keys=1`) and PostgreSQL connection setup.
+- `models.go` — MR 1 entities: users, sessions, contests, series, memberships, problems, revisions, test cases, artifacts, and import previews.
+- `mr2.go` — MR 2 entities: submissions, recovery tokens, questions, replies, audit events, and the serialized `Write` transaction helper.
+- `contests.go`, `problems.go`, `users.go`, `sessions.go`, `archive.go` — Database queries and mutation helpers.
+- `migrations.go`, `migration8.go` — Explicit versioned schema migrations (never modify applied migrations).
 
-1. Организатор готовит задачу и её черновик; опубликованная версия неизменяема.
-   Серия назначает конкретную опубликованную версию, а не просто текущую задачу.
-2. `internal/content/service.go` применяет проверки членства, видимости и времени
-   открытия для выдачи. Правила выдачи условия и приёма решений различаются.
-3. API в `internal/server/api.go` выдаёт доступные назначения и условия, а
-   защищённые загрузки повторяют проверки. Скрытые тесты не предназначены участнику.
-4. Браузерная часть пока неполная: публичная страница конкурса показывает серии,
-   но сквозная навигация к задаче и отправка/история в UI ещё не реализованы.
-   Список пробелов — [FRONTEND_TODO.md](FRONTEND_TODO.md).
+### 5. Auth & Accounts (`internal/auth/`, `internal/account/`)
+- `internal/auth/` — Password policy validation and bcrypt hashing.
+- `internal/account/service.go` — Profile updates, password changes (with session rotation), session revocation, self-disable, and operator-assisted recovery.
 
-## Где начинается будущий judge
+### 6. Future Judge (`internal/judge/`)
+- `internal/judge/judge.go` — Provisional `Judge` interface and `Noop` placeholder returning `ErrUnavailable`. Implementation is deferred until code cleanup and frontend completion.
 
-`internal/judge/judge.go` — только интерфейс и заглушка. Пул контейнеров, checker,
-метрики, рейтинги и выполнение программ ещё не реализованы. Исследовательские
-гипотезы и план экспериментов находятся в [JUDGE_RESEARCH.md](JUDGE_RESEARCH.md).
-Не считать язык/checker в метаданных наличием установленного компилятора или checker.
+---
 
-Для быстрой проверки изменений: `go test ./...`, `go vet ./...`, `go build ./...`.
-Инструкции для race/PostgreSQL и восстановления — в [RELEASE.md](RELEASE.md).
+## How a Submission is Saved
+1. The client sends `POST /api/v1/assignments/{id}/submissions` with source code, language, CSRF token, and `Idempotency-Key`.
+2. `internal/server/security.go` validates Origin/CSRF and bounds the request body via `MaxBytesReader`.
+3. `internal/submission/service.go` verifies participant eligibility and active time windows via `content.CanSubmit`.
+4. A SHA-256 request fingerprint `(assignmentID, language, sha256(source))` is computed. Identical retries with the same key return the existing submission; conflicting payloads return `409 Conflict`.
+5. The source bytes are written atomically to `internal/artifact/store.go`. If the database transaction fails, the file is removed from disk.
+6. `Judge.RequestEvaluation` is invoked. The current `Noop` returns `ErrUnavailable`, leaving the submission in the `saved_not_judged` state.
+
+## How a Statement Reaches a Participant
+1. An organizer prepares a problem draft and publishes an immutable revision. A series pins a specific `PublishedRevisionID` rather than following the latest draft.
+2. `internal/content/access.go` (`CanReadSeries`) enforces contest visibility, membership, and release schedules.
+3. `internal/content/statements.go` (`Statement`, `Artifact`) returns statements, samples, and authorized PDF downloads while excluding hidden tests.
+4. Browser UI coverage is currently partial: the public contest view lists series, while task navigation, source submission, and history views remain in [FRONTEND_TODO.md](FRONTEND_TODO.md).
+
+## Quick Verification Commands
+```bash
+# Run all tests
+go test ./...
+
+# Run static analysis
+go vet ./...
+
+# Build single binary
+go build -o cotests .
+```

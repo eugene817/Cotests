@@ -14,9 +14,9 @@ import (
 func (a *apiHandler) administrationRoutes(r chi.Router) {
 	r.Get("/users", endpoint(a.lookupUsers))
 	r.Get("/admin/users", endpoint(a.listUsers))
-	r.Put("/admin/users/{id}/disabled", endpoint(a.setDisabled))
-	r.Get("/admin/users/{id}/quotas", endpoint(a.quotas))
-	r.Put("/admin/users/{id}/quotas", endpoint(a.setQuotas))
+	r.Put("/admin/users/{id}/disabled", idEndpoint(a.setDisabled))
+	r.Get("/admin/users/{id}/quotas", idEndpoint(a.quotas))
+	r.Put("/admin/users/{id}/quotas", idEndpoint(a.setQuotas))
 	r.Get("/admin/audit", endpoint(func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := apiAdmin(r); err != nil {
 			return nil, err
@@ -37,22 +37,14 @@ func (a *apiHandler) administrationRoutes(r chi.Router) {
 		}
 		return nil, a.service.ArchiveProblem(r.Context(), UserFromContext(r.Context()), item.ID)
 	}))
-	r.Get("/contests/{id}/questions", endpoint(a.questions))
-	r.Post("/contests/{id}/questions", endpoint(a.ask))
-	r.Get("/questions/{id}", endpoint(func(w http.ResponseWriter, r *http.Request) (any, error) {
-		id, err := routeID(r, "id")
-		if err != nil {
-			return nil, err
-		}
+	r.Get("/contests/{id}/questions", idEndpoint(a.questions))
+	r.Post("/contests/{id}/questions", idEndpoint(a.ask))
+	r.Get("/questions/{id}", idEndpoint(func(r *http.Request, id uint) (any, error) {
 		return a.service.Question(r.Context(), UserFromContext(r.Context()), id)
 	}))
-	r.Get("/questions/{id}/replies", endpoint(a.replies))
-	r.Post("/questions/{id}/replies", endpoint(a.reply))
-	r.Post("/questions/{id}/publish", endpoint(func(w http.ResponseWriter, r *http.Request) (any, error) {
-		id, err := routeID(r, "id")
-		if err != nil {
-			return nil, err
-		}
+	r.Get("/questions/{id}/replies", idEndpoint(a.replies))
+	r.Post("/questions/{id}/replies", idEndpoint(a.reply))
+	r.Post("/questions/{id}/publish", idEndpoint(func(r *http.Request, id uint) (any, error) {
 		return nil, a.service.PublishQuestion(r.Context(), UserFromContext(r.Context()), id)
 	}))
 }
@@ -86,26 +78,22 @@ func (a *apiHandler) listUsers(w http.ResponseWriter, r *http.Request) (any, err
 	if err := query.Order("id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	result := []account.Profile{}
-	for _, row := range rows {
-		result = append(result, account.Present(&row))
+	result := make([]account.Profile, 0, len(rows))
+	for i := range rows {
+		result = append(result, account.Present(&rows[i]))
 	}
 	return result, nil
 }
 
-func (a *apiHandler) setDisabled(w http.ResponseWriter, r *http.Request) (any, error) {
+func (a *apiHandler) setDisabled(r *http.Request, id uint) (any, error) {
 	if err := apiAdmin(r); err != nil {
 		return nil, err
 	}
-	id, err := routeID(r, "id")
-	if err != nil {
-		return nil, err
-	}
-	var input struct {
+	input, err := decodeBody[struct {
 		Disabled *bool  `json:"disabled"`
 		Password string `json:"password"`
-	}
-	if err := decodeJSON(r, &input); err != nil {
+	}](r)
+	if err != nil {
 		return nil, err
 	}
 	if input.Disabled == nil {
@@ -114,12 +102,8 @@ func (a *apiHandler) setDisabled(w http.ResponseWriter, r *http.Request) (any, e
 	return nil, a.accounts.SetDisabled(r.Context(), UserFromContext(r.Context()), id, *input.Disabled, input.Password)
 }
 
-func (a *apiHandler) quotas(w http.ResponseWriter, r *http.Request) (any, error) {
+func (a *apiHandler) quotas(r *http.Request, id uint) (any, error) {
 	if err := apiAdmin(r); err != nil {
-		return nil, err
-	}
-	id, err := routeID(r, "id")
-	if err != nil {
 		return nil, err
 	}
 	var user db.User
@@ -143,19 +127,15 @@ func (a *apiHandler) quotas(w http.ResponseWriter, r *http.Request) (any, error)
 	return map[string]any{"user_id": id, "used_bytes": bytes, "submissions": submissions, "storage_limit_bytes": user.StorageLimitBytes, "submission_limit": user.SubmissionLimit, "effective_storage_limit_bytes": storageLimit, "effective_submission_limit": submissionLimit, "global_storage_limit_bytes": a.service.Store.MaxTotalBytes}, nil
 }
 
-func (a *apiHandler) setQuotas(w http.ResponseWriter, r *http.Request) (any, error) {
+func (a *apiHandler) setQuotas(r *http.Request, id uint) (any, error) {
 	if err := apiAdmin(r); err != nil {
 		return nil, err
 	}
-	id, err := routeID(r, "id")
-	if err != nil {
-		return nil, err
-	}
-	var input struct {
+	input, err := decodeBody[struct {
 		StorageLimitBytes *int64 `json:"storage_limit_bytes"`
 		SubmissionLimit   *int   `json:"submission_limit"`
-	}
-	if err := decodeJSON(r, &input); err != nil {
+	}](r)
+	if err != nil {
 		return nil, err
 	}
 	if input.StorageLimitBytes != nil && *input.StorageLimitBytes < 0 || input.SubmissionLimit != nil && *input.SubmissionLimit < 0 {
@@ -177,11 +157,7 @@ func (a *apiHandler) setQuotas(w http.ResponseWriter, r *http.Request) (any, err
 	return nil, err
 }
 
-func (a *apiHandler) questions(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, err := routeID(r, "id")
-	if err != nil {
-		return nil, err
-	}
+func (a *apiHandler) questions(r *http.Request, id uint) (any, error) {
 	actor := UserFromContext(r.Context())
 	if err := a.service.CanAsk(r.Context(), actor, id); err != nil {
 		return nil, err
@@ -196,41 +172,29 @@ func (a *apiHandler) questions(w http.ResponseWriter, r *http.Request) (any, err
 	return apiList[db.Question](r, query, "id DESC")
 }
 
-func (a *apiHandler) ask(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, err := routeID(r, "id")
-	if err != nil {
-		return nil, err
-	}
-	var input struct {
+func (a *apiHandler) ask(r *http.Request, id uint) (any, error) {
+	input, err := decodeBody[struct {
 		AssignmentID *uint  `json:"assignment_id"`
 		Body         string `json:"body"`
-	}
-	if err := decodeJSON(r, &input); err != nil {
+	}](r)
+	if err != nil {
 		return nil, err
 	}
 	return a.service.Ask(r.Context(), UserFromContext(r.Context()), id, input.AssignmentID, input.Body)
 }
 
-func (a *apiHandler) replies(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, err := routeID(r, "id")
-	if err != nil {
-		return nil, err
-	}
+func (a *apiHandler) replies(r *http.Request, id uint) (any, error) {
 	if _, err := a.service.Question(r.Context(), UserFromContext(r.Context()), id); err != nil {
 		return nil, err
 	}
 	return apiList[db.Reply](r, a.database(r).Where("question_id = ?", id), "id")
 }
 
-func (a *apiHandler) reply(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, err := routeID(r, "id")
-	if err != nil {
-		return nil, err
-	}
-	var input struct {
+func (a *apiHandler) reply(r *http.Request, id uint) (any, error) {
+	input, err := decodeBody[struct {
 		Body string `json:"body"`
-	}
-	if err := decodeJSON(r, &input); err != nil {
+	}](r)
+	if err != nil {
 		return nil, err
 	}
 	return a.service.Reply(r.Context(), UserFromContext(r.Context()), id, input.Body)

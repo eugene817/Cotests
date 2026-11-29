@@ -13,54 +13,48 @@ import (
 	"gorm.io/gorm"
 )
 
-func (a *apiHandler) mr2Routes(r chi.Router) {
-	r.Post("/assignments/{id}/submissions", endpoint(a.saveSubmission))
+func (a *apiHandler) submissionRoutes(r chi.Router) {
+	r.Post("/assignments/{id}/submissions", idEndpoint(a.saveSubmission))
 	r.Get("/submissions", endpoint(a.ownSubmissions))
-	r.Get("/submissions/{id}", endpoint(a.getSubmission))
+	r.Get("/submissions/{id}", idEndpoint(a.getSubmission))
 	r.Get("/submissions/{id}/source", a.submissionSource)
-	r.Post("/submissions/{id}/rejudge", endpoint(a.rejudge))
+	r.Post("/submissions/{id}/rejudge", idEndpoint(a.rejudge))
 	r.Get("/contests/{id}/submissions", endpoint(a.contestSubmissions))
 	r.Get("/admin/submissions", endpoint(a.allSubmissions))
-	r.Get("/contests/{id}/ranking", endpoint(a.ranking))
-	a.accountRoutes(r)
-	a.administrationRoutes(r)
+	r.Get("/contests/{id}/ranking", idEndpoint(a.ranking))
 }
 
-func (a *apiHandler) saveSubmission(w http.ResponseWriter, r *http.Request) (any, error) {
+func (a *apiHandler) saveSubmission(r *http.Request, id uint) (any, error) {
 	actor, err := a.accounts.User(r.Context(), UserFromContext(r.Context()))
 	if err != nil {
 		return nil, err
 	}
-	id, err := routeID(r, "id")
-	if err != nil {
-		return nil, err
-	}
-	save := func(language string, source io.Reader) (any, error) {
-		item, err := a.submissions.Save(r.Context(), actor, id, language, r.Header.Get("Idempotency-Key"), source)
-		if err != nil {
-			return nil, err
-		}
-		return submission.Present(item), nil
-	}
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	key := r.Header.Get("Idempotency-Key")
 	if media == "multipart/form-data" {
-		return upload(r, func(source io.Reader) (any, error) { return save(r.URL.Query().Get("language"), source) })
+		return upload(r, func(source io.Reader) (any, error) {
+			saved, err := a.submissions.Save(r.Context(), actor, id, r.URL.Query().Get("language"), key, source)
+			if err != nil {
+				return nil, err
+			}
+			return submission.Present(saved), nil
+		})
 	}
-	var input struct {
+	input, err := decodeBody[struct {
 		Language string `json:"language"`
 		Source   string `json:"source"`
-	}
-	if err := decodeJSON(r, &input); err != nil {
-		return nil, err
-	}
-	return save(input.Language, strings.NewReader(input.Source))
-}
-
-func (a *apiHandler) getSubmission(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, err := routeID(r, "id")
+	}](r)
 	if err != nil {
 		return nil, err
 	}
+	saved, err := a.submissions.Save(r.Context(), actor, id, input.Language, key, strings.NewReader(input.Source))
+	if err != nil {
+		return nil, err
+	}
+	return submission.Present(saved), nil
+}
+
+func (a *apiHandler) getSubmission(r *http.Request, id uint) (any, error) {
 	item, err := a.submissions.Get(r.Context(), UserFromContext(r.Context()), id)
 	if err != nil {
 		return nil, err
@@ -74,12 +68,12 @@ func (a *apiHandler) listSubmissions(r *http.Request, query *gorm.DB) (any, erro
 		return nil, err
 	}
 	var rows []db.Submission
-	if err := query.Order("submissions.id DESC").Find(&rows).Error; err != nil {
+	if err := query.Order("id DESC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	result := []submission.Saved{}
-	for _, row := range rows {
-		result = append(result, submission.Present(&row))
+	result := make([]submission.Saved, 0, len(rows))
+	for i := range rows {
+		result = append(result, submission.Present(&rows[i]))
 	}
 	return result, nil
 }
@@ -137,26 +131,10 @@ func (a *apiHandler) submissionSource(w http.ResponseWriter, r *http.Request) {
 		apiError(w, err)
 		return
 	}
-	file, err := a.service.Store.Open(item)
-	if err != nil {
-		apiError(w, err)
-		return
-	}
-	defer file.Close()
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, no-store")
-	if r.URL.Query().Get("download") == "1" {
-		w.Header().Set("Content-Disposition", `attachment; filename="source.txt"`)
-	}
-	http.ServeContent(w, r, "source.txt", item.CreatedAt, file)
+	a.serveArtifact(w, r, item, "text/plain; charset=utf-8", "source.txt", r.URL.Query().Get("download") == "1")
 }
 
-func (a *apiHandler) rejudge(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, err := routeID(r, "id")
-	if err != nil {
-		return nil, err
-	}
+func (a *apiHandler) rejudge(r *http.Request, id uint) (any, error) {
 	actor := UserFromContext(r.Context())
 	item, err := a.submissions.Get(r.Context(), actor, id)
 	if err != nil {
@@ -172,11 +150,7 @@ func (a *apiHandler) rejudge(w http.ResponseWriter, r *http.Request) (any, error
 	return nil, judge.ErrUnavailable
 }
 
-func (a *apiHandler) ranking(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, err := routeID(r, "id")
-	if err != nil {
-		return nil, err
-	}
+func (a *apiHandler) ranking(r *http.Request, id uint) (any, error) {
 	if err := a.service.CanAsk(r.Context(), UserFromContext(r.Context()), id); err != nil {
 		return nil, err
 	}

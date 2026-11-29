@@ -40,6 +40,12 @@ func Present(user *db.User) Profile {
 	return Profile{user.ID, user.Email, user.Name, user.Role, user.DisabledAt, user.StorageLimitBytes, user.SubmissionLimit}
 }
 
+func (s *Service) withDB(tx *gorm.DB) *Service {
+	local := *s
+	local.DB = tx
+	return &local
+}
+
 func (s *Service) User(ctx context.Context, actor *db.User) (*db.User, error) {
 	if actor == nil {
 		return nil, content.ErrUnauthorized
@@ -58,9 +64,7 @@ func (s *Service) UpdateProfile(ctx context.Context, actor *db.User, name string
 	}
 	var result *db.User
 	err := db.Write(s.DB.WithContext(db.WithActor(ctx, actorID(actor))), func(tx *gorm.DB) error {
-		local := *s
-		local.DB = tx
-		user, err := local.User(ctx, actor)
+		user, err := s.withDB(tx).User(ctx, actor)
 		if err != nil {
 			return err
 		}
@@ -90,9 +94,7 @@ func (s *Service) ChangePassword(ctx context.Context, actor *db.User, currentTok
 	}
 	var token string
 	err = db.Write(s.DB.WithContext(db.WithActor(ctx, actorID(actor))), func(tx *gorm.DB) error {
-		local := *s
-		local.DB = tx
-		user, err := local.User(ctx, actor)
+		user, err := s.withDB(tx).User(ctx, actor)
 		if err != nil {
 			return err
 		}
@@ -157,9 +159,7 @@ func (s *Service) Sessions(ctx context.Context, actor *db.User, currentToken str
 
 func (s *Service) RevokeSession(ctx context.Context, actor *db.User, id uint) error {
 	return db.Write(s.DB.WithContext(db.WithActor(ctx, actorID(actor))), func(tx *gorm.DB) error {
-		local := *s
-		local.DB = tx
-		user, err := local.User(ctx, actor)
+		user, err := s.withDB(tx).User(ctx, actor)
 		if err != nil {
 			return err
 		}
@@ -176,9 +176,7 @@ func (s *Service) RevokeSession(ctx context.Context, actor *db.User, id uint) er
 
 func (s *Service) SetDisabled(ctx context.Context, actor *db.User, target uint, disabled bool, password string) error {
 	return db.Write(s.DB.WithContext(db.WithActor(ctx, actorID(actor))), func(tx *gorm.DB) error {
-		local := *s
-		local.DB = tx
-		user, err := local.User(ctx, actor)
+		user, err := s.withDB(tx).User(ctx, actor)
 		if err != nil {
 			return err
 		}

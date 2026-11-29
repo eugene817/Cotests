@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"cotests/internal/content"
 	"cotests/internal/db"
@@ -62,10 +63,46 @@ func TestQuestionPrivacyAndArchives(t *testing.T) {
 			if _, err := f.Content.Reply(ctx, f.Organizer, question.ID, "Archived"); !errors.Is(err, db.ErrArchived) {
 				t.Fatalf("archive reply: %v", err)
 			}
-			must(db.ArchiveProblem(f.Content.DB, f.Problem.ID))
+			if err := f.Content.ArchiveProblem(ctx, f.Outsider, f.Problem.ID); !errors.Is(err, content.ErrForbidden) {
+				t.Fatalf("outsider archived problem: %v", err)
+			}
+			must(f.Content.ArchiveProblem(ctx, f.Organizer, f.Problem.ID))
 			if _, err := db.CreateDraftRevision(f.Content.DB, f.Problem.ID); !errors.Is(err, db.ErrArchived) {
 				t.Fatalf("archived problem editable: %v", err)
 			}
 		})
+	}
+}
+
+func TestReorderProblemsAndArchiveGuard(t *testing.T) {
+	f := testutil.NewContentFixture(t, testutil.NewDatabase(t))
+	ctx := context.Background()
+	secondProblem := &db.Problem{OwnerID: f.Organizer.ID, Title: "Second", Code: "P2"}
+	secondRev := &db.ProblemRevision{Statement: "Second statement", LanguageMetadata: `["cpp"]`}
+	if err := db.CreateProblem(f.Content.DB, secondProblem, secondRev); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.PublishRevision(f.Content.DB, secondRev.ID, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	secondAssign := &db.SeriesProblem{SeriesID: f.Series.ID, PublishedRevisionID: secondRev.ID, Code: "B", Position: 1}
+	if err := f.Content.Assign(ctx, f.Organizer, secondAssign); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Content.ReorderProblems(ctx, f.Outsider, f.Series.ID, []uint{secondAssign.ID, f.Assignment.ID}); !errors.Is(err, content.ErrForbidden) {
+		t.Fatalf("outsider reordered problems: %v", err)
+	}
+	if err := f.Content.ReorderProblems(ctx, f.Organizer, f.Series.ID, []uint{f.Assignment.ID}); err == nil {
+		t.Fatal("incomplete reorder accepted")
+	}
+	if err := f.Content.ReorderProblems(ctx, f.Organizer, f.Series.ID, []uint{secondAssign.ID, f.Assignment.ID}); err != nil {
+		t.Fatal(err)
+	}
+	var loaded []db.SeriesProblem
+	if err := f.Content.DB.Where("series_id = ?", f.Series.ID).Order("position ASC").Find(&loaded).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded) != 2 || loaded[0].ID != secondAssign.ID || loaded[1].ID != f.Assignment.ID {
+		t.Fatalf("unexpected problem order: %+v", loaded)
 	}
 }

@@ -100,3 +100,70 @@ func ActiveUser(database *gorm.DB, id uint) (*User, error) {
 	}
 	return &user, nil
 }
+
+type SubmissionInfo struct {
+	ID           uint      `json:"id"`
+	AuthorID     uint      `json:"author_id"`
+	AssignmentID uint      `json:"assignment_id"`
+	ProblemCode  string    `json:"problem_code"`
+	ProblemTitle string    `json:"problem_title"`
+	ContestID    uint      `json:"contest_id"`
+	ContestTitle string    `json:"contest_title"`
+	SeriesID     uint      `json:"series_id"`
+	SeriesTitle  string    `json:"series_title"`
+	RevisionID   uint      `json:"revision_id"`
+	RevisionNum  int       `json:"revision_number"`
+	Language     string    `json:"language"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+func ListSubmissionsForUser(database *gorm.DB, authorID uint, assignmentID *uint, limit, offset int) ([]SubmissionInfo, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	query := database.Table("submissions s").
+		Select(`s.id, s.author_id, s.assignment_id, sp.code AS problem_code, p.title AS problem_title,
+			c.id AS contest_id, c.title AS contest_title, ser.id AS series_id, ser.title AS series_title,
+			s.revision_id, pr.number AS revision_num, s.language, s.created_at`).
+		Joins("JOIN series_problems sp ON sp.id = s.assignment_id").
+		Joins("JOIN problems p ON p.id = sp.problem_id").
+		Joins("JOIN series ser ON ser.id = sp.series_id").
+		Joins("JOIN contests c ON c.id = ser.contest_id").
+		Joins("JOIN problem_revisions pr ON pr.id = s.revision_id").
+		Where("s.author_id = ?", authorID)
+
+	if assignmentID != nil && *assignmentID > 0 {
+		query = query.Where("s.assignment_id = ?", *assignmentID)
+	}
+
+	var results []SubmissionInfo
+	if err := query.Order("s.id DESC").Limit(limit).Offset(offset).Scan(&results).Error; err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+func GetSubmissionInfo(database *gorm.DB, submissionID uint) (*SubmissionInfo, error) {
+	var info SubmissionInfo
+	err := database.Table("submissions s").
+		Select(`s.id, s.author_id, s.assignment_id, sp.code AS problem_code, p.title AS problem_title,
+			c.id AS contest_id, c.title AS contest_title, ser.id AS series_id, ser.title AS series_title,
+			s.revision_id, pr.number AS revision_num, s.language, s.created_at`).
+		Joins("JOIN series_problems sp ON sp.id = s.assignment_id").
+		Joins("JOIN problems p ON p.id = sp.problem_id").
+		Joins("JOIN series ser ON ser.id = sp.series_id").
+		Joins("JOIN contests c ON c.id = ser.contest_id").
+		Joins("JOIN problem_revisions pr ON pr.id = s.revision_id").
+		Where("s.id = ?", submissionID).
+		Scan(&info).Error
+	if err != nil {
+		return nil, err
+	}
+	if info.ID == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &info, nil
+}

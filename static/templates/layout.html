@@ -18,6 +18,7 @@
     <span style="display:flex; align-items:center; gap:var(--spacing-2);">
       <a href="/contests" class="btn btn-tertiary">Contests</a>
       {{if .User}}
+        <a href="/submissions" class="btn btn-tertiary">My Submissions</a>
         <span class="label-sm" style="margin-left:var(--spacing-2);">{{.User.Email}}</span>
         {{if eq .User.Role "admin"}}<a href="/admin/contests" class="btn btn-tertiary">Admin</a><a href="/admin/problems" class="btn btn-tertiary">Problems</a>{{end}}
         <form method="post" action="/logout" hx-post="/logout" style="display:inline">

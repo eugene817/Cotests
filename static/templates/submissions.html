@@ -1,0 +1,77 @@
+{{define "submissions"}}
+<main class="page page-wide">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="/">Home</a>
+    <span aria-hidden="true">/</span>
+    <span>My Submissions</span>
+  </nav>
+
+  <div class="page-heading">
+    <div>
+      <h1>My Submissions</h1>
+      <p class="lead">View your submitted solutions and exact source files across all contests.</p>
+      {{if .FilterProblem}}
+        <div class="badge-row" style="margin-top:var(--spacing-3)">
+          <span class="label-sm">Filtered by task: <strong>{{.FilterProblem}}</strong></span>
+          <a href="/submissions" class="btn btn-link btn-sm" style="padding:0; margin-left:var(--spacing-2)">Clear filter</a>
+        </div>
+      {{end}}
+    </div>
+    <a href="/contests" class="btn btn-secondary">Explore contests</a>
+  </div>
+
+  <section class="card" style="padding:0; overflow:hidden">
+    {{if .Submissions}}
+      <div class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Task</th>
+              <th>Contest / Series</th>
+              <th>Language</th>
+              <th>Submitted (UTC)</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Submissions}}
+              <tr>
+                <td><strong>#{{.ID}}</strong></td>
+                <td>
+                  <a href="/contests/{{.ContestID}}/assignments/{{.AssignmentID}}">
+                    <span class="task-code">{{.ProblemCode}}</span> {{.ProblemTitle}}
+                  </a>
+                </td>
+                <td>
+                  <span class="label-sm">{{.ContestTitle}} · {{.SeriesTitle}}</span>
+                </td>
+                <td><code>{{.Language}}</code></td>
+                <td><span class="label-sm">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</span></td>
+                <td>
+                  <span class="badge badge-open">{{.Status}}</span>
+                </td>
+                <td>
+                  <div style="display:flex; gap:var(--spacing-2); align-items:center">
+                    <a class="btn btn-secondary btn-sm" href="/submissions/{{.ID}}">View</a>
+                    <a class="btn btn-tertiary btn-sm" href="/api/v1/submissions/{{.ID}}/source?download=1">Download</a>
+                  </div>
+                </td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    {{else}}
+      <div class="empty-state">
+        <h3>No submissions found</h3>
+        <p>You have not submitted any solutions yet{{if .FilterProblem}} for this task{{end}}.</p>
+        <div class="card-actions">
+          <a href="/contests" class="btn btn-primary">Browse contests</a>
+        </div>
+      </div>
+    {{end}}
+  </section>
+</main>
+{{end}}

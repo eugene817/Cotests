@@ -16,6 +16,7 @@ import (
 	"cotests/internal/auth"
 	"cotests/internal/content"
 	"cotests/internal/db"
+	"cotests/internal/submission"
 
 	"gorm.io/gorm"
 )
@@ -25,6 +26,7 @@ type Handler struct {
 	Tpl            Template
 	SecureCookies  bool
 	Content        *content.Service
+	Submissions    *submission.Service
 	CSRFKey        []byte
 	authWork       chan struct{}
 	authAttempts   map[string]authAttempt

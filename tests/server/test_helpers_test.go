@@ -34,6 +34,9 @@ func newTestRouter(t *testing.T) (http.Handler, *gorm.DB) {
 {{define "public_contests"}}public contests{{end}}
 {{define "public_contest"}}public contest{{end}}
 {{define "participant_problem"}}participant problem{{end}}
+{{define "submissions"}}submissions{{end}}
+{{define "submission_detail"}}submission detail{{end}}
+{{define "submission_feedback"}}{{.Error}}{{.Status}}{{end}}
 {{define "problems"}}problems{{end}}
 {{define "problem_detail"}}problem detail{{end}}`))
 	return server.NewRouter(database, http.NotFoundHandler(), tpl, server.Config{SecureCookies: true, ArtifactDir: t.TempDir(), MaxArtifactBytes: 1024}), database

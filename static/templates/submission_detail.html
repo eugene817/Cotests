@@ -1,0 +1,71 @@
+{{define "submission_detail"}}
+<main class="page page-wide">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="/">Home</a>
+    <span aria-hidden="true">/</span>
+    <a href="/submissions">My Submissions</a>
+    <span aria-hidden="true">/</span>
+    <span>#{{.Submission.Item.ID}}</span>
+  </nav>
+
+  <div class="badge-row">
+    <span class="eyebrow">Submission #{{.Submission.Item.ID}}</span>
+    <span class="badge badge-open">{{.Submission.Item.Status}}</span>
+  </div>
+
+  <div class="page-heading">
+    <div>
+      <h1>{{.Submission.Item.ProblemCode}}. {{.Submission.Item.ProblemTitle}}</h1>
+      <p class="lead">{{.Submission.Item.ContestTitle}} · {{.Submission.Item.SeriesTitle}}</p>
+    </div>
+    <div style="display:flex; gap:var(--spacing-3); align-items:center; flex-wrap:wrap">
+      <a class="btn btn-secondary" href="/contests/{{.Submission.Item.ContestID}}/assignments/{{.Submission.Item.AssignmentID}}">Go to task</a>
+      <a class="btn btn-tertiary" href="/submissions">Back to submissions</a>
+    </div>
+  </div>
+
+  <div class="meta-grid">
+    <div class="meta-item">
+      <span class="label-sm">Language</span>
+      <span><code>{{.Submission.Item.Language}}</code></span>
+    </div>
+    <div class="meta-item">
+      <span class="label-sm">Submitted at (UTC)</span>
+      <span>{{.Submission.Item.CreatedAt.Format "2006-01-02 15:04:05 UTC"}}</span>
+    </div>
+    <div class="meta-item">
+      <span class="label-sm">Assigned revision</span>
+      <span>Revision {{.Submission.Item.RevisionNum}} (immutable)</span>
+    </div>
+    <div class="meta-item">
+      <span class="label-sm">Evaluation</span>
+      <span><strong>Saved — not judged</strong></span>
+    </div>
+  </div>
+
+  <section class="card" style="margin-top:var(--spacing-8)">
+    <div class="card-header" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--spacing-3)">
+      <div>
+        <h3>Source code</h3>
+        <p class="label-sm">{{.Submission.SourceSize}} bytes · text/plain</p>
+      </div>
+      <div style="display:flex; gap:var(--spacing-2); align-items:center">
+        <button class="btn btn-secondary btn-sm" type="button" data-copy-target="submission-source-code">Copy</button>
+        <a class="btn btn-primary btn-sm" href="/api/v1/submissions/{{.Submission.Item.ID}}/source?download=1">Download source</a>
+      </div>
+    </div>
+    <pre id="submission-source-code" class="code-block">{{.Submission.Source}}</pre>
+    {{if .Submission.Truncated}}
+      <p class="label-sm" style="margin-top:var(--spacing-2)">Source preview is truncated to 64 KiB. Use the Download button above to retrieve the complete file.</p>
+    {{end}}
+  </section>
+
+  <section class="card surface-container-low" style="margin-top:var(--spacing-8)">
+    <div class="card-header"><h4>About evaluation</h4></div>
+    <p class="card-copy">
+      This submission is saved and verified in the Cotests database and private artifact storage.
+      Judging, execution queues, and rankings are currently unavailable. No scores or verdicts are simulated.
+    </p>
+  </section>
+</main>
+{{end}}

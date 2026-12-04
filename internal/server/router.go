@@ -59,11 +59,13 @@ func NewRouter(database *gorm.DB, staticHandler http.Handler, tpl Template, conf
 		panic(err)
 	}
 	service := &content.Service{DB: database, Store: artifact.Store{Root: config.ArtifactDir, MaxBytes: config.MaxArtifactBytes, MaxTotalBytes: config.MaxStorageBytes, MaxOwnerBytes: config.MaxOwnerBytes}, ImportLimits: importer.Limits{MaxBytes: config.MaxImportBytes, MaxFiles: config.MaxImportFiles}}
+	subService := &submission.Service{Content: service, Judge: judge.Noop{}, MaxSourceBytes: config.MaxSourceBytes, MaxSubmissions: config.MaxSubmissions}
 	h := &Handler{
 		DB:            database,
 		Tpl:           tpl,
 		SecureCookies: config.SecureCookies,
 		Content:       service,
+		Submissions:   subService,
 		CSRFKey:       key,
 		authWork:      make(chan struct{}, 4),
 	}
@@ -84,7 +86,7 @@ func NewRouter(database *gorm.DB, staticHandler http.Handler, tpl Template, conf
 	r.Get("/live", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	r.Route("/api/v1", (&apiHandler{service: service, pages: h,
 		accounts:    &account.Service{DB: database},
-		submissions: &submission.Service{Content: service, Judge: judge.Noop{}, MaxSourceBytes: config.MaxSourceBytes, MaxSubmissions: config.MaxSubmissions},
+		submissions: subService,
 	}).routes)
 
 	r.Get("/health", h.Health)
@@ -92,6 +94,12 @@ func NewRouter(database *gorm.DB, staticHandler http.Handler, tpl Template, conf
 	r.Get("/contests", h.PublicContests)
 	r.Get("/contests/{contestID}", h.PublicContest)
 	r.Get("/contests/{contestID}/assignments/{assignmentID}", h.PublicAssignment)
+	r.Post("/contests/{contestID}/assignments/{assignmentID}/submissions", h.SubmitAssignment)
+	r.Group(func(r chi.Router) {
+		r.Use(RequireAuth)
+		r.Get("/submissions", h.SubmissionsPage)
+		r.Get("/submissions/{submissionID}", h.SubmissionDetailPage)
+	})
 	r.Get("/login", h.LoginPage)
 	r.Get("/register", h.RegisterPage)
 	r.Post("/register", h.Register)

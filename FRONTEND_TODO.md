@@ -119,32 +119,32 @@ Backend status and remaining scope: [ROADMAP.md](ROADMAP.md).
 
 ## P1 — Source Collection (MR 2 Integration)
 
-- [ ] Add paste/file modes to the participant task page, one source per submission.
-- [ ] Read the language choices from the pinned revision's JSON-string metadata;
+- [x] Add paste/file modes to the participant task page, one source per submission.
+- [x] Read the language choices from the pinned revision's JSON-string metadata;
       an empty list allows a trimmed 1..100-byte identifier, not an installed-compiler promise.
-- [ ] Submit JSON `language, source` or one multipart `file` with `?language=...`
+- [x] Submit JSON `language, source` or one multipart `file` with `?language=...`
       to `POST /api/v1/assignments/{id}/submissions`; include CSRF and Idempotency-Key.
-- [ ] Keep one retry key for the same pending assignment/language/source bytes.
+- [x] Keep one retry key for the same pending assignment/language/source bytes.
       Preserve it across network uncertainty; generate a new key for a new attempt.
-- [ ] Preserve editor/file state on errors. Do not silently resubmit edited content
+- [x] Preserve editor/file state on errors. Do not silently resubmit edited content
       with an old key; explain 409 conflicts and let the user inspect own history.
-- [ ] Enforce/display the configured source-byte limit (default 1 MiB), empty-source
+- [x] Enforce/display the configured source-byte limit (default 1 MiB), empty-source
       validation, language restrictions and current eligibility. Retain exact bytes/newlines.
-- [ ] Show a pending state during saving and a confirmation containing saved ID/time.
-- [ ] Show **Saved — not judged** consistently. Do not poll for a queue/verdict,
+- [x] Show a pending state during saving and a confirmation containing saved ID/time.
+- [x] Show **Saved — not judged** consistently. Do not poll for a queue/verdict,
       display invented scores, or imply background evaluation.
-- [ ] Explain closed/archived rounds, membership loss, disabled sessions, 413 limits
+- [x] Explain closed/archived rounds, membership loss, disabled sessions, 413 limits
       and 409 quotas without discarding source. Identical saved retries remain retrievable.
 
 ## P1 — History and Source Inspection
 
-- [ ] Add own paginated history (`GET /submissions`, optional assignment_id filter),
+- [x] Add own paginated history (`GET /submissions`, optional assignment_id filter),
       detail and exact source viewing/download (`/submissions/{id}/source?download=1`).
-- [ ] Display pinned assignment/revision, language, server timestamp and saved status.
-- [ ] Keep own history accessible after contest closure/archive or membership loss.
-- [ ] Give organizers a contest-scoped submission view; global filtered inspection is admin-only.
-- [ ] Treat source as plain text with preserved whitespace; never execute/render it as HTML.
-- [ ] Render ranking/rejudge 503/unavailable as a deliberate disabled capability,
+- [x] Display pinned assignment/revision, language, server timestamp and saved status.
+- [x] Keep own history accessible after contest closure/archive or membership loss.
+- [x] Give organizers a contest-scoped submission view; global filtered inspection is admin-only.
+- [x] Treat source as plain text with preserved whitespace; never execute/render it as HTML.
+- [x] Render ranking/rejudge 503/unavailable as a deliberate disabled capability,
       not a loading state or retry loop.
 
 ## P2 — Profile and Session Lifecycle

@@ -117,10 +117,66 @@
       {{end}}
     </section>
 
-    <section class="card surface-container-low" style="margin-top:var(--spacing-8)">
-      <div class="card-header"><h3>Submission status</h3></div>
-      <p class="card-copy">{{.ProblemView.SubmitHint}}</p>
-    </section>
+    {{if .ProblemView.CanSubmit}}
+      <section class="card" style="margin-top:var(--spacing-8)" id="submit-section">
+        <div class="card-header">
+          <h2>Submit solution</h2>
+          <p class="card-copy">Maximum source size: 1 MiB. Solutions are saved to immutable storage.</p>
+        </div>
+
+        <div id="submission-feedback" aria-live="polite"></div>
+
+        <form id="submission-form" method="post" enctype="multipart/form-data"
+              action="/contests/{{.Contest.ID}}/assignments/{{.ProblemView.AssignmentID}}/submissions"
+              hx-post="/contests/{{.Contest.ID}}/assignments/{{.ProblemView.AssignmentID}}/submissions"
+              hx-target="#submission-feedback"
+              hx-swap="innerHTML"
+              style="display:grid; gap:var(--spacing-4)">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="idempotency_key" value="">
+
+          <div>
+            <label class="label-sm" for="submission-language">Programming language</label>
+            {{if .ProblemView.Languages}}
+              <select id="submission-language" name="language" required>
+                {{range .ProblemView.Languages}}
+                  <option value="{{.}}">{{.}}</option>
+                {{end}}
+              </select>
+            {{else}}
+              <input type="text" id="submission-language" name="language" placeholder="e.g. cpp, python, go, rust" required maxlength="100">
+            {{end}}
+          </div>
+
+          <div>
+            <div class="tab-group" role="tablist">
+              <button type="button" class="tab-btn active" id="tab-paste" role="tab">Paste source code</button>
+              <button type="button" class="tab-btn" id="tab-file" role="tab">Upload file</button>
+            </div>
+
+            <div id="pane-paste">
+              <label class="label-sm" for="submission-source">Source code</label>
+              <textarea id="submission-source" name="source" rows="14" class="code-editor" placeholder="Write or paste your code here..."></textarea>
+            </div>
+
+            <div id="pane-file" style="display:none">
+              <label class="label-sm" for="submission-file">Source file</label>
+              <input type="file" id="submission-file" name="file" disabled>
+            </div>
+          </div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--spacing-4); flex-wrap:wrap">
+            <button class="btn btn-primary" type="submit" id="submit-btn">Submit solution</button>
+            <span class="label-sm" style="color:var(--secondary)">Status: <strong>Saved — not judged</strong></span>
+          </div>
+        </form>
+      </section>
+    {{else}}
+      <section class="card surface-container-low" style="margin-top:var(--spacing-8)">
+        <div class="card-header"><h3>Submission status</h3></div>
+        <p class="card-copy">{{.ProblemView.SubmitHint}}</p>
+      </section>
+    {{end}}
   {{end}}
 </main>
 {{end}}

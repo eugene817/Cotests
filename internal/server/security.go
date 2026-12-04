@@ -23,7 +23,7 @@ func RequestProtection(publicURL *url.URL, h *Handler, config Config) func(http.
 			// Parse the token under a common cap rather than allowing each handler
 			// to consume an unbounded form body first.
 			limit := int64(1 << 20)
-			if strings.HasPrefix(r.URL.Path, "/api/v1/assignments/") && strings.HasSuffix(r.URL.Path, "/submissions") {
+			if (strings.HasPrefix(r.URL.Path, "/api/v1/assignments/") || strings.Contains(r.URL.Path, "/assignments/")) && strings.HasSuffix(r.URL.Path, "/submissions") {
 				// A JSON source may escape every byte as \u00XX.
 				limit = config.MaxSourceBytes*6 + (64 << 10)
 			}
@@ -91,10 +91,15 @@ func validRequestCSRF(r *http.Request) bool {
 	}
 	token := r.Header.Get("X-CSRF-Token")
 	if token == "" {
-		if err := r.ParseForm(); err != nil {
-			return false
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+			if err := r.ParseMultipartForm(10 << 20); err == nil && r.MultipartForm != nil {
+				if vals := r.MultipartForm.Value["csrf_token"]; len(vals) > 0 {
+					token = vals[0]
+				}
+			}
+		} else if err := r.ParseForm(); err == nil {
+			token = r.Form.Get("csrf_token")
 		}
-		token = r.Form.Get("csrf_token")
 	}
 	return constantTimeEqual(cookie.Value, token)
 }

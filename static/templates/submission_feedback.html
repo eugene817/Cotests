@@ -1,0 +1,25 @@
+{{define "submission_feedback"}}
+{{if .Error}}
+  <div class="alert alert-error">
+    <p style="font-weight:600; margin-bottom:var(--spacing-1)">Could not save submission</p>
+    <p class="label-sm">{{.Error}}</p>
+  </div>
+{{else}}
+  <div class="alert alert-success">
+    <div class="badge-row" style="margin-top:0">
+      <span class="eyebrow" style="margin-bottom:0">Submission #{{.SubmissionID}}</span>
+      <span class="badge badge-open">{{.Status}}</span>
+    </div>
+    <p style="margin-top:var(--spacing-2); font-weight:500;">
+      Your {{.Language}} solution was safely saved to immutable storage at {{.CreatedAt.Format "15:04:05 UTC"}}.
+    </p>
+    <p class="label-sm" style="margin-top:var(--spacing-1)">
+      Automatic judging is currently disabled (provisional placeholder).
+    </p>
+    <div class="card-actions" style="margin-top:var(--spacing-3)">
+      <a class="btn btn-secondary btn-sm" href="/submissions/{{.SubmissionID}}">View source</a>
+      <a class="btn btn-tertiary btn-sm" href="/submissions">All my submissions</a>
+    </div>
+  </div>
+{{end}}
+{{end}}

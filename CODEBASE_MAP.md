@@ -16,6 +16,7 @@ Each file owns a single HTTP domain:
 - `auth.go` — `AuthMiddleware`, session cookie lookup, and actor injection into request context.
 - `handlers.go`, `pages.go` — Base HTML pages (home, login, register) and `PageData` model.
 - `public.go` — Public contest and participant browsing pages (`/contests`, `/contests/{id}`, `/contests/{id}/assignments/{aid}`).
+- `public_submissions.go` — Participant solution submission (paste/file) and submission history/inspection pages (`/submissions`, `/submissions/{id}`).
 - `admin.go` — Organizer/admin HTML pages for contest and series management.
 - `problems.go` — Organizer/admin HTML pages for problem and revision authoring.
 - **JSON API (`/api/v1`):**

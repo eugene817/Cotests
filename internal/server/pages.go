@@ -53,25 +53,61 @@ type ParticipantProblemView struct {
 	ReleasedAt      *time.Time
 }
 
+type SubmissionItemView struct {
+	ID           uint
+	AssignmentID uint
+	ProblemCode  string
+	ProblemTitle string
+	ContestID    uint
+	ContestTitle string
+	SeriesID     uint
+	SeriesTitle  string
+	RevisionNum  int
+	Language     string
+	CreatedAt    time.Time
+	Status       string
+}
+
+type SubmissionDetailView struct {
+	Item        SubmissionItemView
+	Source      string
+	SourceSize  int64
+	Truncated   bool
+	CanDownload bool
+}
+
+type SubmissionFeedbackView struct {
+	SubmissionID uint
+	Language     string
+	CreatedAt    time.Time
+	Status       string
+	Error        string
+}
+
 type PageData struct {
-	Title         string
-	User          *db.User
-	Error         string
-	Mode          string
-	Action        string
-	Template      string
-	Content       template.HTML
-	CSRFToken     string
-	Contest       *db.Contest
-	ContestStatus string
-	ContestCards  []PublicContestCard
-	Contests      []db.Contest
-	Series        []db.Series
-	PublicSeries  []PublicSeriesView
-	ProblemView   *ParticipantProblemView
-	Problems      []db.Problem
-	Problem       *db.Problem
-	Revision      *db.ProblemRevision
-	Revisions     []db.ProblemRevision
-	Tests         []db.TestCase
+	Title              string
+	User               *db.User
+	Error              string
+	Mode               string
+	Action             string
+	Template           string
+	Content            template.HTML
+	CSRFToken          string
+	Contest            *db.Contest
+	ContestStatus      string
+	ContestCards       []PublicContestCard
+	Contests           []db.Contest
+	Series             []db.Series
+	PublicSeries       []PublicSeriesView
+	ProblemView        *ParticipantProblemView
+	Submissions        []SubmissionItemView
+	Submission         *SubmissionDetailView
+	SubmissionFeedback *SubmissionFeedbackView
+	AssignmentID       uint
+	FilterProblem      string
+	Problems           []db.Problem
+	Problem            *db.Problem
+	Revision           *db.ProblemRevision
+	Revisions          []db.ProblemRevision
+	Tests              []db.TestCase
 }

@@ -15,7 +15,7 @@ Each file owns a single HTTP domain:
 - `security.go` — `RequestProtection` middleware: Origin check, HMAC-signed CSRF validation, and route-specific body size caps (`MaxBytesReader`).
 - `auth.go` — `AuthMiddleware`, session cookie lookup, and actor injection into request context.
 - `handlers.go`, `pages.go` — Base HTML pages (home, login, register) and `PageData` model.
-- `public.go` — Public contest browsing pages (`/contests`, `/contests/{id}`).
+- `public.go` — Public contest and participant browsing pages (`/contests`, `/contests/{id}`, `/contests/{id}/assignments/{aid}`).
 - `admin.go` — Organizer/admin HTML pages for contest and series management.
 - `problems.go` — Organizer/admin HTML pages for problem and revision authoring.
 - **JSON API (`/api/v1`):**

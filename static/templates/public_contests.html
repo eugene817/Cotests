@@ -1,5 +1,10 @@
 {{define "public_contests"}}
 <main class="page page-wide">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="/">Home</a>
+    <span aria-hidden="true">/</span>
+    <span>Contests</span>
+  </nav>
   <p class="eyebrow">Programming contests</p>
   <div class="page-heading">
     <div>
@@ -10,13 +15,26 @@
   </div>
 
   <section id="contest-list" class="stack">
-    {{if .Contests}}
-      {{range .Contests}}
+    {{if .ContestCards}}
+      {{range .ContestCards}}
         <article class="card contest-card">
-          <p class="eyebrow">Open contest</p>
-          <h2>{{.Title}}</h2>
-          {{if .Description}}<p class="card-copy">{{.Description}}</p>{{end}}
-          <div class="card-actions"><a class="btn btn-primary" href="/contests/{{.ID}}">View contest</a></div>
+          <div class="badge-row">
+            <span class="eyebrow">Contest</span>
+            <span class="badge {{if eq .Status "Open"}}badge-open{{else if eq .Status "Upcoming"}}badge-upcoming{{else if eq .Status "Archived"}}badge-archived{{else}}badge-ended{{end}}">{{.Status}}</span>
+          </div>
+          <h2>{{.Contest.Title}}</h2>
+          {{if .Contest.Description}}<p class="card-copy">{{.Contest.Description}}</p>{{end}}
+          {{if or .Contest.StartAt .Contest.EndAt}}
+            <div class="meta-grid">
+              {{if .Contest.StartAt}}
+                <div class="meta-item"><span class="label-sm">Starts (UTC)</span><span>{{.Contest.StartAt.Format "2006-01-02 15:04 UTC"}}</span></div>
+              {{end}}
+              {{if .Contest.EndAt}}
+                <div class="meta-item"><span class="label-sm">Ends (UTC)</span><span>{{.Contest.EndAt.Format "2006-01-02 15:04 UTC"}}</span></div>
+              {{end}}
+            </div>
+          {{end}}
+          <div class="card-actions"><a class="btn btn-primary" href="/contests/{{.Contest.ID}}">View contest</a></div>
         </article>
       {{end}}
     {{else}}

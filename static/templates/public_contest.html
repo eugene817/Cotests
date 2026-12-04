@@ -1,21 +1,79 @@
 {{define "public_contest"}}
 <main class="page page-wide">
-  <a class="btn btn-link" href="/contests">Back to contests</a>
-  <p class="eyebrow">Open contest</p>
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="/">Home</a>
+    <span aria-hidden="true">/</span>
+    <a href="/contests">Contests</a>
+    <span aria-hidden="true">/</span>
+    <span>{{.Contest.Title}}</span>
+  </nav>
+  <div class="badge-row">
+    <span class="eyebrow">Open contest</span>
+    <span class="badge {{if eq .ContestStatus "Open"}}badge-open{{else if eq .ContestStatus "Upcoming"}}badge-upcoming{{else if eq .ContestStatus "Archived"}}badge-archived{{else}}badge-ended{{end}}">{{.ContestStatus}}</span>
+  </div>
   <div class="page-heading">
     <div>
       <h1>{{.Contest.Title}}</h1>
       {{if .Contest.Description}}<p class="lead">{{.Contest.Description}}</p>{{end}}
+      {{if or .Contest.StartAt .Contest.EndAt}}
+        <div class="meta-grid">
+          {{if .Contest.StartAt}}
+            <div class="meta-item"><span class="label-sm">Starts (UTC)</span><span>{{.Contest.StartAt.Format "2006-01-02 15:04 UTC"}}</span></div>
+          {{end}}
+          {{if .Contest.EndAt}}
+            <div class="meta-item"><span class="label-sm">Ends (UTC)</span><span>{{.Contest.EndAt.Format "2006-01-02 15:04 UTC"}}</span></div>
+          {{end}}
+        </div>
+      {{end}}
     </div>
+    <a class="btn btn-link" href="/contests">Back to contests</a>
   </div>
 
   <section class="stack">
     <h2>Series</h2>
-    {{if .Series}}
-      {{range .Series}}
+    {{if .PublicSeries}}
+      {{range .PublicSeries}}
         <article class="card series-card">
-          <p class="eyebrow">Series {{.Position}}</p>
-          <h3>{{.Title}}</h3>
+          <div class="badge-row">
+            <span class="eyebrow">Series {{.Series.Position}}</span>
+            <span class="badge {{if eq .Status "Open"}}badge-open{{else if eq .Status "Released"}}badge-released{{else if eq .Status "Upcoming"}}badge-upcoming{{else if eq .Status "Unreleased"}}badge-unreleased{{else if eq .Status "Archived"}}badge-archived{{else}}badge-ended{{end}}">{{.Status}}</span>
+          </div>
+          <h3>{{.Series.Title}}</h3>
+          {{if or .Series.ReleaseAt .Series.StartAt .Series.EndAt}}
+            <div class="meta-grid">
+              {{if .Series.ReleaseAt}}
+                <div class="meta-item"><span class="label-sm">Statements released (UTC)</span><span>{{.Series.ReleaseAt.Format "2006-01-02 15:04 UTC"}}</span></div>
+              {{end}}
+              {{if .Series.StartAt}}
+                <div class="meta-item"><span class="label-sm">Submissions open (UTC)</span><span>{{.Series.StartAt.Format "2006-01-02 15:04 UTC"}}</span></div>
+              {{end}}
+              {{if .Series.EndAt}}
+                <div class="meta-item"><span class="label-sm">Submissions close (UTC)</span><span>{{.Series.EndAt.Format "2006-01-02 15:04 UTC"}}</span></div>
+              {{end}}
+            </div>
+          {{end}}
+
+          {{if .CanRead}}
+            {{if .Tasks}}
+              <div class="task-list">
+                {{range .Tasks}}
+                  <a class="task-row" href="/contests/{{$.Contest.ID}}/assignments/{{.AssignmentID}}">
+                    <span><span class="task-code">{{.Code}}</span> {{.Title}}</span>
+                    <span class="label-sm">Open statement</span>
+                  </a>
+                {{end}}
+              </div>
+            {{else}}
+              <div class="empty-state" style="margin-top:var(--spacing-4)"><p>No tasks have been assigned to this series yet.</p></div>
+            {{end}}
+          {{else}}
+            <div class="empty-state" style="margin-top:var(--spacing-4)">
+              <p>{{.AccessHint}}</p>
+              {{if .NeedLogin}}
+                <div class="card-actions"><a class="btn btn-primary" href="/login">Sign in</a></div>
+              {{end}}
+            </div>
+          {{end}}
         </article>
       {{end}}
     {{else}}

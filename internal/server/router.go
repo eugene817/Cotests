@@ -91,6 +91,7 @@ func NewRouter(database *gorm.DB, staticHandler http.Handler, tpl Template, conf
 	r.Get("/", h.Home)
 	r.Get("/contests", h.PublicContests)
 	r.Get("/contests/{contestID}", h.PublicContest)
+	r.Get("/contests/{contestID}/assignments/{assignmentID}", h.PublicAssignment)
 	r.Get("/login", h.LoginPage)
 	r.Get("/register", h.RegisterPage)
 	r.Post("/register", h.Register)

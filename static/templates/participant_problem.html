@@ -1,0 +1,126 @@
+{{define "participant_problem"}}
+<main class="page page-wide">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="/">Home</a>
+    <span aria-hidden="true">/</span>
+    <a href="/contests">Contests</a>
+    <span aria-hidden="true">/</span>
+    <a href="/contests/{{.Contest.ID}}">{{.Contest.Title}}</a>
+    <span aria-hidden="true">/</span>
+    <span>{{.ProblemView.SeriesTitle}}</span>
+    <span aria-hidden="true">/</span>
+    <span>{{.ProblemView.Code}}</span>
+  </nav>
+
+  {{if .ProblemView.AccessDenied}}
+    <section class="card">
+      <div class="badge-row">
+        <span class="eyebrow">{{.ProblemView.SeriesTitle}} · Task {{.ProblemView.Code}}</span>
+        <span class="badge">{{.ProblemView.SeriesStatus}}</span>
+      </div>
+      <h1>Task unavailable</h1>
+      <p class="lead">{{.ProblemView.AccessMessage}}</p>
+      {{if .ProblemView.ReleasedAt}}
+        <div class="meta-grid">
+          <div class="meta-item"><span class="label-sm">Statement release (UTC)</span><span>{{.ProblemView.ReleasedAt.Format "2006-01-02 15:04 UTC"}}</span></div>
+        </div>
+      {{end}}
+      <div class="card-actions">
+        {{if .ProblemView.NeedLogin}}
+          <a class="btn btn-primary" href="/login">Sign in</a>
+        {{end}}
+        <a class="btn btn-secondary" href="/contests/{{.Contest.ID}}">Back to contest</a>
+      </div>
+    </section>
+  {{else}}
+    <div class="badge-row">
+      <span class="eyebrow">{{.ProblemView.SeriesTitle}} · Task {{.ProblemView.Code}}</span>
+      <span class="badge {{if eq .ProblemView.SeriesStatus "Open"}}badge-open{{else if eq .ProblemView.SeriesStatus "Released"}}badge-released{{else if eq .ProblemView.SeriesStatus "Archived"}}badge-archived{{else}}badge-ended{{end}}">{{.ProblemView.SeriesStatus}}</span>
+    </div>
+    <div class="page-heading">
+      <div>
+        <h1>{{.ProblemView.Code}}. {{.ProblemView.Title}}</h1>
+      </div>
+      <a class="btn btn-link" href="/contests/{{.Contest.ID}}">Back to contest</a>
+    </div>
+
+    <div class="meta-grid">
+      <div class="meta-item">
+        <span class="label-sm">Time limit</span>
+        <span>{{if .ProblemView.TimeLimitMillis}}{{.ProblemView.TimeLimitMillis}} ms{{else}}Not specified{{end}}</span>
+      </div>
+      <div class="meta-item">
+        <span class="label-sm">Memory limit</span>
+        <span>{{if .ProblemView.MemoryLimitKiB}}{{.ProblemView.MemoryLimitKiB}} KiB{{else}}Not specified{{end}}</span>
+      </div>
+      <div class="meta-item">
+        <span class="label-sm">Allowed languages</span>
+        <span>
+          {{if .ProblemView.Languages}}
+            {{range $i, $lang := .ProblemView.Languages}}{{if $i}}, {{end}}{{$lang}}{{end}}
+          {{else}}
+            Any language identifier (metadata unrestricted)
+          {{end}}
+        </span>
+      </div>
+      {{if .ProblemView.PDFArtifactID}}
+        <div class="meta-item">
+          <span class="label-sm">Statement PDF</span>
+          <a class="btn btn-secondary btn-sm" href="/api/v1/artifacts/{{.ProblemView.PDFArtifactID}}">Download PDF</a>
+        </div>
+      {{end}}
+    </div>
+
+    <section class="card" style="margin-top:var(--spacing-6)">
+      <div class="card-header"><h2>Statement</h2></div>
+      {{if .ProblemView.Statement}}
+        <div class="statement-body">{{.ProblemView.Statement}}</div>
+      {{else}}
+        <p class="card-copy">No inline statement text provided.{{if .ProblemView.PDFArtifactID}} Download the PDF statement above.{{end}}</p>
+      {{end}}
+    </section>
+
+    <section class="stack" style="margin-top:var(--spacing-8)">
+      <h2>Sample tests</h2>
+      {{if .ProblemView.Samples}}
+        {{range .ProblemView.Samples}}
+          <article class="card">
+            <div class="card-header"><h3>Sample {{.Position}}</h3></div>
+            <div class="sample-grid">
+              <div class="sample-pane">
+                <div class="sample-header">
+                  <span class="label-sm">Input</span>
+                  <div class="sample-actions">
+                    <button class="btn btn-tertiary btn-sm" type="button" data-copy-target="sample-in-{{.Position}}">Copy</button>
+                    <a class="btn btn-secondary btn-sm" href="/api/v1/artifacts/{{.InputArtifactID}}">Download</a>
+                  </div>
+                </div>
+                <pre id="sample-in-{{.Position}}" class="code-block">{{.InputText}}</pre>
+                {{if .InputTruncated}}<p class="label-sm">Preview truncated to 64 KiB. Download the full sample above.</p>{{end}}
+              </div>
+              <div class="sample-pane">
+                <div class="sample-header">
+                  <span class="label-sm">Expected output</span>
+                  <div class="sample-actions">
+                    <button class="btn btn-tertiary btn-sm" type="button" data-copy-target="sample-out-{{.Position}}">Copy</button>
+                    <a class="btn btn-secondary btn-sm" href="/api/v1/artifacts/{{.OutputArtifactID}}">Download</a>
+                  </div>
+                </div>
+                <pre id="sample-out-{{.Position}}" class="code-block">{{.OutputText}}</pre>
+                {{if .OutputTruncated}}<p class="label-sm">Preview truncated to 64 KiB. Download the full sample above.</p>{{end}}
+              </div>
+            </div>
+          </article>
+        {{end}}
+      {{else}}
+        <div class="empty-state"><p>No sample tests are attached to this task.</p></div>
+      {{end}}
+    </section>
+
+    <section class="card surface-container-low" style="margin-top:var(--spacing-8)">
+      <div class="card-header"><h3>Submission status</h3></div>
+      <p class="card-copy">{{.ProblemView.SubmitHint}}</p>
+    </section>
+  {{end}}
+</main>
+{{end}}

@@ -15,3 +15,19 @@ document.addEventListener("htmx:beforeSwap", (event) => {
     event.detail.isError = false
   }
 })
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-copy-target]")
+  if (!button) return
+  const source = document.getElementById(button.getAttribute("data-copy-target"))
+  if (!source || !navigator.clipboard) return
+  const original = button.textContent
+  try {
+    await navigator.clipboard.writeText(source.textContent || "")
+    button.textContent = "Copied"
+    setTimeout(() => { button.textContent = original }, 1500)
+  } catch {
+    button.textContent = "Copy failed"
+    setTimeout(() => { button.textContent = original }, 1500)
+  }
+})

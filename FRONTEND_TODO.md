@@ -35,16 +35,16 @@ Backend status and remaining scope: [ROADMAP.md](ROADMAP.md).
 
 ## P1 — Participant Content Browsing
 
-- [ ] Complete navigation: contest → series → problem.
-- [ ] Show series schedules and release states.
-- [ ] List tasks available to the current participant.
-- [ ] Display statement, language metadata, and optional limits.
-- [ ] Display sample input/output with preserved whitespace and copy actions.
-- [ ] Provide authorized PDF and sample downloads.
-- [ ] Handle upcoming, ended, inaccessible, and missing content clearly.
-- [ ] Explain membership requirements when access is denied.
-- [ ] Keep released content readable after the contest ends.
-- [ ] Add breadcrumbs and clear return navigation.
+- [x] Complete navigation: contest → series → problem.
+- [x] Show series schedules and release states.
+- [x] List tasks available to the current participant.
+- [x] Display statement, language metadata, and optional limits.
+- [x] Display sample input/output with preserved whitespace and copy actions.
+- [x] Provide authorized PDF and sample downloads.
+- [x] Handle upcoming, ended, inaccessible, and missing content clearly.
+- [x] Explain membership requirements when access is denied.
+- [x] Keep released content readable after the contest ends.
+- [x] Add breadcrumbs and clear return navigation.
 
 ## P1 — Series Composition
 

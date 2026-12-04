@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"cotests/internal/server"
+	"cotests/static"
 	"cotests/tests/internal/testutil"
 
 	"gorm.io/gorm"
@@ -32,9 +33,26 @@ func newTestRouter(t *testing.T) (http.Handler, *gorm.DB) {
 {{define "admin_error"}}{{.Error}}{{end}}
 {{define "public_contests"}}public contests{{end}}
 {{define "public_contest"}}public contest{{end}}
+{{define "participant_problem"}}participant problem{{end}}
 {{define "problems"}}problems{{end}}
 {{define "problem_detail"}}problem detail{{end}}`))
 	return server.NewRouter(database, http.NotFoundHandler(), tpl, server.Config{SecureCookies: true, ArtifactDir: t.TempDir(), MaxArtifactBytes: 1024}), database
+}
+
+func newRealTemplateRouter(t *testing.T) (http.Handler, *gorm.DB, string) {
+	t.Helper()
+
+	database := testutil.NewDatabase(t)
+	tpl, err := template.ParseFS(static.FS(), "templates/*.html")
+	if err != nil {
+		t.Fatalf("parse real templates: %v", err)
+	}
+	artifactDir := t.TempDir()
+	return server.NewRouter(database, http.FileServer(http.FS(static.FS())), tpl, server.Config{
+		SecureCookies:    true,
+		ArtifactDir:      artifactDir,
+		MaxArtifactBytes: 1 << 20,
+	}), database, artifactDir
 }
 
 func getCSRFCookie(t *testing.T, router http.Handler, path string, cookies ...*http.Cookie) *http.Cookie {

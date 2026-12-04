@@ -129,6 +129,28 @@ func CreateSeries(database *gorm.DB, series *Series) error {
 	return database.Omit("Contest").Create(series).Error
 }
 
+type SeriesTaskSummary struct {
+	AssignmentID uint
+	SeriesID     uint
+	Code         string
+	Position     int
+	Title        string
+	RevisionID   uint
+}
+
+func ListSeriesTasks(database *gorm.DB, seriesID uint) ([]SeriesTaskSummary, error) {
+	var tasks []SeriesTaskSummary
+	if err := database.Table("series_problems sp").
+		Select("sp.id AS assignment_id, sp.series_id, sp.code, sp.position, p.title, sp.published_revision_id AS revision_id").
+		Joins("JOIN problems p ON p.id = sp.problem_id").
+		Where("sp.series_id = ?", seriesID).
+		Order("sp.position ASC, sp.id ASC").
+		Scan(&tasks).Error; err != nil {
+		return nil, err
+	}
+	return tasks, nil
+}
+
 func ListSeries(database *gorm.DB, contestID uint) ([]Series, error) {
 	var series []Series
 	if err := database.Where("contest_id = ?", contestID).Order("position ASC").Find(&series).Error; err != nil {
